@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, Update
+from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
 from pydantic import BaseModel
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -38,10 +38,17 @@ async def start_handler(message: Message):
     if not allowed(message):
         await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
         return
-    await message.answer(
-        "Привет! Я NEXUS AI, твой ИИ-помощник на базе Gemini.\n\n"
-        "Просто отправь мне сообщение, и я отвечу. Команда /reset очищает историю диалога."
-    )
+    public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+    if public_url:
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text="✦ Открыть NEXUS", web_app=WebAppInfo(url=public_url))
+        ]])
+        await message.answer(
+            "Добро пожаловать в NEXUS AI.\n\nТвоё пространство для общения с AI, задач и заметок.",
+            reply_markup=keyboard,
+        )
+    else:
+        await message.answer("NEXUS запущен, но адрес Mini App пока не настроен.")
 
 @dp.message(Command("reset"))
 async def reset_handler(message: Message):
