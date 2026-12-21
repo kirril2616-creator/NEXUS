@@ -11,6 +11,7 @@ class Settings(BaseSettings):
     )
     gemini_model: str = "gemini-2.5-flash"
     allowed_telegram_ids: str = ""
+    dev_mode: bool = False
 
     @property
     def allowed_ids(self) -> set[int]:
