@@ -10,10 +10,7 @@ class Settings(BaseSettings):
         validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"),
     )
     gemini_model: str = "gemini-2.5-flash"
-    database_url: str = "sqlite:///./nexus.db"
     allowed_telegram_ids: str = ""
-    dev_mode: bool = False
-    app_secret: str = "development-only-change-me"
 
     @property
     def allowed_ids(self) -> set[int]:
