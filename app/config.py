@@ -1,0 +1,20 @@
+from functools import lru_cache
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
+    telegram_bot_token: str = ""
+    gemini_api_key: str = ""
+    gemini_model: str = "gemini-2.5-flash"
+    database_url: str = "sqlite:///./nexus.db"
+    allowed_telegram_ids: str = ""
+    dev_mode: bool = False
+    app_secret: str = "development-only-change-me"
+
+    @property
+    def allowed_ids(self) -> set[int]:
+        return {int(x.strip()) for x in self.allowed_telegram_ids.split(",") if x.strip().isdigit()}
+
+@lru_cache
+def get_settings() -> Settings:
+    return Settings()
