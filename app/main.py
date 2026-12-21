@@ -1,78 +1,135 @@
-from fastapi import FastAPI, Depends, HTTPException
-from fastapi.middleware.cors import CORSMiddleware
-from sqlalchemy.orm import Session
-from sqlalchemy import select
-from .db import init_db, get_db
-from .models import Task, Note, User
-from .schemas import ChatRequest, TaskCreate, NoteCreate
-from .security import current_user
+import asyncio
+import hashlib
+import logging
+import os
+from contextlib import asynccontextmanager
+
+from aiogram import Bot, Dispatcher, F
+from aiogram.filters import Command, CommandStart
+from aiogram.types import Message, Update
+from fastapi import FastAPI, Header, HTTPException, Request
+
 from .agent import ask_nexus
+from .config import get_settings
 
-app = FastAPI(title="NEXUS AI API", version="0.1.0", description="Personal Telegram AI workspace")
-app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_credentials=False, allow_methods=["*"], allow_headers=["*"])
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger("nexus")
 
-@app.on_event("startup")
-def startup():
-    init_db()
+settings = get_settings()
+dp = Dispatcher()
+bot: Bot | None = None
+chat_history: dict[int, list[dict[str, str]]] = {}
+
+def allowed(message: Message) -> bool:
+    return not settings.allowed_ids or (
+        message.from_user is not None and message.from_user.id in settings.allowed_ids
+    )
+
+async def send_long_message(message: Message, text: str) -> None:
+    for start in range(0, len(text), 4000):
+        await message.answer(text[start:start + 4000])
+
+@dp.message(CommandStart())
+async def start_handler(message: Message):
+    if not allowed(message):
+        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+        return
+    await message.answer(
+        "Привет! Я NEXUS AI, твой ИИ-помощник на базе Gemini.\n\n"
+        "Просто отправь мне сообщение, и я отвечу. Команда /reset очищает историю диалога."
+    )
+
+@dp.message(Command("reset"))
+async def reset_handler(message: Message):
+    if not allowed(message):
+        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+        return
+    if message.from_user:
+        chat_history.pop(message.from_user.id, None)
+    await message.answer("История диалога очищена. Начинаем с чистого листа.")
+
+@dp.message(F.text)
+async def chat_handler(message: Message):
+    if not allowed(message):
+        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+        return
+    if not message.from_user or not message.text:
+        return
+    if not settings.gemini_api_key:
+        await message.answer("Gemini пока не подключён. Проверь API-ключ в настройках сервера.")
+        return
+
+    user_id = message.from_user.id
+    history = chat_history.setdefault(user_id, [])
+    history.append({"role": "user", "text": message.text})
+    history[:] = history[-20:]
+
+    await message.bot.send_chat_action(message.chat.id, "typing")
+    conversation = "\n".join(
+        f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
+        for item in history
+    )
+    try:
+        answer = await asyncio.to_thread(
+            ask_nexus,
+            conversation,
+            {"telegram_id": user_id, "mode": "обычный диалог"},
+        )
+        history.append({"role": "assistant", "text": answer})
+        history[:] = history[-20:]
+        await send_long_message(message, answer)
+    except Exception:
+        logger.exception("Gemini request failed")
+        if history and history[-1]["role"] == "user":
+            history.pop()
+        await message.answer("Не получилось получить ответ от Gemini. Попробуй ещё раз чуть позже.")
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global bot
+    if settings.telegram_bot_token:
+        bot = Bot(settings.telegram_bot_token)
+        public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
+        if public_url:
+            secret = hashlib.sha256(settings.telegram_bot_token.encode()).hexdigest()
+            await bot.set_webhook(
+                url=f"{public_url}/telegram/webhook",
+                secret_token=secret,
+                allowed_updates=dp.resolve_used_update_types(),
+                drop_pending_updates=True,
+            )
+            logger.info("Telegram webhook configured")
+        else:
+            logger.warning("RENDER_EXTERNAL_URL is missing; Telegram webhook was not configured")
+    else:
+        logger.warning("TELEGRAM_BOT_TOKEN is missing; Telegram bot is disabled")
+    yield
+    if bot:
+        await bot.delete_webhook()
+        await bot.session.close()
+        bot = None
+
+app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
 @app.get("/health")
-def health():
-    return {"status": "online", "service": "NEXUS AI", "version": "0.1.0"}
+async def health():
+    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token)}
 
-@app.get("/api/me")
-def me(user=Depends(current_user), db: Session = Depends(get_db)):
-    record = db.scalar(select(User).where(User.telegram_id == user["id"]))
-    if not record:
-        record = User(telegram_id=user["id"], username=user.get("username"))
-        db.add(record)
-        db.commit()
-    return {"telegram_id": user["id"], "username": user.get("username")}
-
-@app.get("/api/dashboard")
-def dashboard(user=Depends(current_user), db: Session = Depends(get_db)):
-    tasks = db.scalars(select(Task).where(Task.telegram_id == user["id"])).all()
-    notes = db.scalars(select(Note).where(Note.telegram_id == user["id"])).all()
-    return {"tasks_total": len(tasks), "tasks_open": sum(not t.done for t in tasks), "notes_total": len(notes), "modules": ["assistant", "tasks", "notes", "system"]}
-
-@app.get("/api/tasks")
-def list_tasks(user=Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.scalars(select(Task).where(Task.telegram_id == user["id"]).order_by(Task.id.desc())).all()
-    return [{"id": t.id, "title": t.title, "done": t.done} for t in rows]
-
-@app.post("/api/tasks")
-def create_task(data: TaskCreate, user=Depends(current_user), db: Session = Depends(get_db)):
-    task = Task(telegram_id=user["id"], title=data.title.strip())
-    db.add(task); db.commit(); db.refresh(task)
-    return {"id": task.id, "title": task.title, "done": task.done}
-
-@app.patch("/api/tasks/{task_id}/toggle")
-def toggle_task(task_id: int, user=Depends(current_user), db: Session = Depends(get_db)):
-    task = db.scalar(select(Task).where(Task.id == task_id, Task.telegram_id == user["id"]))
-    if not task: raise HTTPException(status_code=404, detail="Task not found")
-    task.done = not task.done; db.commit()
-    return {"id": task.id, "done": task.done}
-
-@app.delete("/api/tasks/{task_id}")
-def delete_task(task_id: int, user=Depends(current_user), db: Session = Depends(get_db)):
-    task = db.scalar(select(Task).where(Task.id == task_id, Task.telegram_id == user["id"]))
-    if not task: raise HTTPException(status_code=404, detail="Task not found")
-    db.delete(task); db.commit()
-    return {"deleted": True}
-
-@app.get("/api/notes")
-def list_notes(user=Depends(current_user), db: Session = Depends(get_db)):
-    rows = db.scalars(select(Note).where(Note.telegram_id == user["id"]).order_by(Note.id.desc())).all()
-    return [{"id": n.id, "title": n.title, "body": n.body} for n in rows]
-
-@app.post("/api/notes")
-def create_note(data: NoteCreate, user=Depends(current_user), db: Session = Depends(get_db)):
-    note = Note(telegram_id=user["id"], title=data.title.strip() or "Заметка", body=data.body)
-    db.add(note); db.commit(); db.refresh(note)
-    return {"id": note.id, "title": note.title}
-
-@app.post("/api/assistant/chat")
-def chat(data: ChatRequest, user=Depends(current_user), db: Session = Depends(get_db)):
-    tasks = db.scalars(select(Task).where(Task.telegram_id == user["id"])).all()
-    notes = db.scalars(select(Note).where(Note.telegram_id == user["id"])).all()
-    context = {"telegram_id": user["id"], "tasks_total": len(tasks), "tasks_open": sum(not t.done for t in tasks), "notes_total": len(notes), "modules": ["tasks", "notes", "dashboard"]}
-    return {"reply": ask_nexus(data.message, context), "context": context}
+@app.post("/telegram/webhook")
+async def telegram_webhook(
+    request: Request,
+    secret_header: str | None = Header(default=None, alias="X-Telegram-Bot-Api-Secret-Token"),
+):
+    if not bot:
+        raise HTTPException(status_code=503, detail="Telegram bot is not configured")
+    expected = hashlib.sha256(settings.telegram_bot_token.encode()).hexdigest()
+    if secret_header != expected:
+        raise HTTPException(status_code=403, detail="Invalid webhook secret")
+    try:
+        payload = await request.json()
+        update = Update.model_validate(payload, context={"bot": bot})
+        await dp.feed_update(bot, update)
+    except Exception:
+        logger.exception("Failed to process Telegram update")
+        raise HTTPException(status_code=400, detail="Invalid update")
+    return {"ok": True}
