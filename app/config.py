@@ -1,10 +1,14 @@
 from functools import lru_cache
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     telegram_bot_token: str = ""
-    gemini_api_key: str = ""
+    gemini_api_key: str = Field(
+        default="",
+        validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"),
+    )
     gemini_model: str = "gemini-2.5-flash"
     database_url: str = "sqlite:///./nexus.db"
     allowed_telegram_ids: str = ""
