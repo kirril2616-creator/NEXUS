@@ -132,15 +132,24 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     history = chat_history.setdefault(user["id"], [])
     history.append({"role": "user", "text": data.message[:8000]})
     history[:] = history[-20:]
-    conversation = "\\n".join(
+    conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
         for item in history
     )
-    answer = await asyncio.to_thread(
-        ask_nexus,
-        conversation,
-        {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
-    )
+    try:
+        answer = await asyncio.to_thread(
+            ask_nexus,
+            conversation,
+            {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+        )
+    except Exception as exc:
+        logger.exception("Mini App Gemini request failed")
+        if history and history[-1]["role"] == "user":
+            history.pop()
+        raise HTTPException(
+            status_code=502,
+            detail="AI provider request failed. Check the Render logs for the exact cause.",
+        ) from exc
     history.append({"role": "assistant", "text": answer})
     history[:] = history[-20:]
     return {"reply": answer}
