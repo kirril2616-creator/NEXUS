@@ -9,7 +9,7 @@ class Settings(BaseSettings):
         default="",
         validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"),
     )
-    gemini_model: str = "gemini-2.5-flash"
+    gemini_model: str = "gemini-3.5-flash-lite"
     allowed_telegram_ids: str = ""
     dev_mode: bool = False
 
