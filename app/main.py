@@ -7,10 +7,14 @@ from contextlib import asynccontextmanager
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message, Update
-from fastapi import FastAPI, Header, HTTPException, Request
+from pydantic import BaseModel
+from fastapi.staticfiles import StaticFiles
+from pathlib import Path
+from fastapi import FastAPI, Header, HTTPException, Request, Depends
 
 from .agent import ask_nexus
 from .config import get_settings
+from .security import current_user
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
@@ -111,6 +115,20 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
+class ChatRequest(BaseModel):
+    message: str
+
+@app.post("/api/assistant/chat")
+async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
+    if not data.message.strip():
+        raise HTTPException(status_code=400, detail="Message is empty")
+    answer = await asyncio.to_thread(
+        ask_nexus,
+        data.message[:8000],
+        {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+    )
+    return {"reply": answer}
+
 @app.get("/health")
 async def health():
     return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token)}
@@ -133,3 +151,8 @@ async def telegram_webhook(
         logger.exception("Failed to process Telegram update")
         raise HTTPException(status_code=400, detail="Invalid update")
     return {"ok": True}
+
+
+# Serve the Mini App from the same Render service, so frontend and API share one URL.
+web_dir = Path(__file__).resolve().parent.parent / "web"
+app.mount("/", StaticFiles(directory=str(web_dir), html=True), name="web")
