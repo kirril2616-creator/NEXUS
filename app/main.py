@@ -148,7 +148,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             history.pop()
         raise HTTPException(
             status_code=502,
-            detail="AI provider request failed. Check the Render logs for the exact cause.",
+            detail=f"AI provider error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
     history.append({"role": "assistant", "text": answer})
     history[:] = history[-20:]
