@@ -129,11 +129,20 @@ class ChatRequest(BaseModel):
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not data.message.strip():
         raise HTTPException(status_code=400, detail="Message is empty")
+    history = chat_history.setdefault(user["id"], [])
+    history.append({"role": "user", "text": data.message[:8000]})
+    history[:] = history[-20:]
+    conversation = "\\n".join(
+        f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
+        for item in history
+    )
     answer = await asyncio.to_thread(
         ask_nexus,
-        data.message[:8000],
+        conversation,
         {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
     )
+    history.append({"role": "assistant", "text": answer})
+    history[:] = history[-20:]
     return {"reply": answer}
 
 @app.get("/health")
