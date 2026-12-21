@@ -1,21 +1,61 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#090d18"><title>NEXUS AI</title>
-<script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="stylesheet" href="style.css">
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#09090d">
+  <title>NEXUS — Personal AI</title>
+  <script src="https://telegram.org/js/telegram-web-app.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/style.css">
 </head>
 <body>
-<div class="app">
-<header><div class="brand"><div class="logo">N</div><div><b>NEXUS</b><small>PERSONAL AI SYSTEM</small></div></div><span class="status"><i></i> SYSTEM ONLINE</span></header>
-<main>
-<section class="hero"><p class="eyebrow">YOUR DIGITAL SPACE</p><h1>Добро пожаловать<br><span>в NEXUS.</span></h1><p class="muted">Единое пространство для задач, заметок и AI.</p></section>
-<section class="stats"><article><small>ЗАДАЧИ</small><strong id="openTasks">—</strong><span>активных</span></article><article><small>ЗАМЕТКИ</small><strong id="notesCount">—</strong><span>сохранено</span></article></section>
-<nav><button class="tab active" data-tab="assistant">CORE AI</button><button class="tab" data-tab="tasks">Задачи</button><button class="tab" data-tab="notes">Заметки</button></nav>
-<section id="assistant" class="panel active"><div class="panel-title"><div><small>NEURAL INTERFACE</small><h2>NEXUS CORE</h2></div><span class="pill">GEMINI</span></div><div id="chat" class="chat"><div class="bubble bot">Я NEXUS CORE. Вижу состояние системы и готов помочь.</div></div><form id="chatForm"><input id="chatInput" placeholder="Напиши сообщение..." maxlength="8000"><button>↑</button></form></section>
-<section id="tasks" class="panel"><div class="panel-title"><div><small>PERSONAL WORKSPACE</small><h2>Задачи</h2></div></div><form id="taskForm"><input id="taskInput" placeholder="Новая задача..." maxlength="300"><button>+</button></form><div id="taskList" class="items"></div></section>
-<section id="notes" class="panel"><div class="panel-title"><div><small>YOUR KNOWLEDGE</small><h2>Заметки</h2></div></div><form id="noteForm" class="note-form"><input id="noteTitle" placeholder="Название заметки"><textarea id="noteBody" placeholder="Текст заметки..."></textarea><button>Сохранить заметку</button></form><div id="noteList" class="items"></div></section>
-</main><footer>NEXUS AI <span>BUILD 0.1.0</span></footer>
-</div><div id="toast"></div><script src="app.js"></script>
+<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
+<div class="shell">
+  <aside class="sidebar">
+    <a class="brand" href="#"><span class="brand-mark">N</span><span>NEXUS<small>PERSONAL AI</small></span></a>
+    <div class="side-label">WORKSPACE</div>
+    <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Обзор</button>
+    <button class="nav-item" data-view="assistant"><span class="nav-icon">✳</span> AI Ассистент <i class="live-dot"></i></button>
+    <button class="nav-item" data-view="tasks"><span class="nav-icon">▤</span> Мои задачи</button>
+    <button class="nav-item" data-view="notes"><span class="nav-icon">▧</span> Заметки</button>
+    <div class="sidebar-bottom"><div class="mini-profile"><div class="avatar" id="avatar">N</div><div><b id="sideName">Пользователь</b><small>PERSONAL SPACE</small></div><span class="more">•••</span></div></div>
+  </aside>
+  <main class="main">
+    <header class="topbar"><div class="crumb">WORKSPACE <span>/</span> <b id="crumbName">OVERVIEW</b></div><div class="top-actions"><span class="system-status"><i></i> Все системы работают</span><div class="top-avatar" id="topAvatar">N</div></div></header>
+    <section class="view active" id="view-home">
+      <div class="welcome"><div><div class="overline"><span class="pink-line"></span> ТВОЁ ПРОСТРАНСТВО</div><h1>Всё важное.<br><em>В одном месте.</em></h1><p>Привет, <b id="helloName">пользователь</b>. Чем займёмся сегодня?</p></div><div class="orb-wrap"><div class="orb"><div class="orb-core">N</div></div><span class="orb-caption">NEXUS CORE <i>● ONLINE</i></span></div></div>
+      <div class="stats-grid">
+        <article class="stat-card"><div class="stat-head"><span>АКТИВНЫЕ ЗАДАЧИ</span><span class="stat-symbol">▤</span></div><strong id="taskStat">0</strong><small>То, что ещё предстоит</small></article>
+        <article class="stat-card"><div class="stat-head"><span>ЗАМЕТКИ</span><span class="stat-symbol">▧</span></div><strong id="noteStat">0</strong><small>Твои идеи и мысли</small></article>
+        <article class="stat-card accent-card"><div class="stat-head"><span>AI ASSISTANT</span><span class="stat-symbol">✳</span></div><strong>READY</strong><small>Gemini на связи</small></article>
+      </div>
+      <div class="section-heading"><div><div class="overline">БЫСТРЫЙ ДОСТУП</div><h2>Продолжим работу</h2></div></div>
+      <div class="quick-grid">
+        <button class="quick-card" data-go="assistant"><span class="quick-icon pink">✳</span><b>Поговорить с AI</b><small>Идеи, вопросы, помощь</small><span class="quick-arrow">↗</span></button>
+        <button class="quick-card" data-go="tasks"><span class="quick-icon">▤</span><b>Добавить задачу</b><small>Планируй свой день</small><span class="quick-arrow">↗</span></button>
+        <button class="quick-card" data-go="notes"><span class="quick-icon">▧</span><b>Создать заметку</b><small>Сохрани важную мысль</small><span class="quick-arrow">↗</span></button>
+      </div>
+      <div class="bottom-note"><span class="spark">✦</span><div><b>NEXUS CORE</b><p>Твой цифровой помощник. Умнее процессы, проще решения.</p></div><span class="note-version">BETA 1.0</span></div>
+    </section>
+    <section class="view" id="view-assistant">
+      <div class="page-intro"><div class="overline"><span class="pink-line"></span> NEURAL INTERFACE</div><h1>NEXUS <em>CORE</em></h1><p>Твой AI-помощник. Обсуждай идеи, задавай вопросы и разбирайся в сложном.</p></div>
+      <div class="chat-card"><div class="chat-top"><div class="core-avatar">✳</div><div><b>NEXUS CORE</b><small><i></i> GEMINI · ONLINE</small></div><button id="clearChat" class="icon-button" title="Очистить чат">↻</button></div><div id="chatMessages" class="chat-messages"><div class="message-row"><div class="message-avatar">N</div><div class="message bot-message">Привет! Я NEXUS CORE. Чем могу помочь?<span class="message-time">СЕЙЧАС</span></div></div></div><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги составить план</button></div><form id="chatForm" class="chat-compose"><input id="chatInput" autocomplete="off" placeholder="Напиши сообщение..." maxlength="8000"><button aria-label="Отправить">↑</button></form><div class="chat-disclaimer">NEXUS может ошибаться. Проверяй важную информацию.</div></div>
+    </section>
+    <section class="view" id="view-tasks">
+      <div class="page-intro"><div class="overline"><span class="pink-line"></span> PERSONAL PRODUCTIVITY</div><h1>Мои <em>задачи</em></h1><p>Держи планы под контролем. Маленькие шаги тоже ведут к результату.</p></div>
+      <div class="content-card"><form id="taskForm" class="add-form"><input id="taskInput" placeholder="Что нужно сделать?" maxlength="180"><button>＋ Добавить</button></form><div class="list-heading"><b>ТВОЙ СПИСОК</b><span id="taskCountLabel">0 задач</span></div><div id="taskList" class="entry-list"><div class="empty-state">Пока задач нет. Самое время добавить первую.</div></div></div>
+    </section>
+    <section class="view" id="view-notes">
+      <div class="page-intro"><div class="overline"><span class="pink-line"></span> PERSONAL KNOWLEDGE</div><h1>Твои <em>заметки</em></h1><p>Мысли, идеи и всё, что не хочется терять.</p></div>
+      <div class="content-card"><form id="noteForm" class="note-editor"><input id="noteTitle" placeholder="Название заметки" maxlength="100"><textarea id="noteBody" placeholder="Запиши свою мысль..." maxlength="3000"></textarea><div class="editor-footer"><span>Сохраняется на этом устройстве</span><button>Сохранить заметку ↗</button></div></form><div class="list-heading"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel">0 заметок</span></div><div id="noteList" class="notes-grid"><div class="empty-state">Здесь появятся твои заметки.</div></div></div>
+    </section>
+    <section class="view" id="view-settings"><div class="page-intro"><div class="overline">PREFERENCES</div><h1>Настройки</h1><p>Параметры твоего NEXUS.</p></div><div class="content-card settings-card"><div><b>Интерфейс</b><small>Чёрная тема с розовыми акцентами</small></div><span class="theme-chip">DARK / PINK</span><div class="settings-divider"></div><div><b>Версия приложения</b><small>NEXUS Mini App · Beta 1.0</small></div></div></section>
+    <footer><span>© 2026 NEXUS AI</span><span>BUILT FOR YOUR FLOW <b>✳</b></span></footer>
+  </main>
+  <nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="tasks"><span>▤</span>Задачи</button><button data-view="notes"><span>▧</span>Заметки</button><button data-view="settings"><span>⚙</span>Ещё</button></nav>
+</div>
+<div id="toast" class="toast"></div><script src="/app.js"></script>
 </body></html>
