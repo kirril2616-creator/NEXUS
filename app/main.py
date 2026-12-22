@@ -262,7 +262,23 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                     else:
                         result = {"error": "Неизвестная операция"}
                     results.append({"name": name, "result": result})
-                answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
+                if len(results) == 1:
+                    operation = results[0]["name"]
+                    result = results[0]["result"]
+                    if operation in {"create_event", "update_event"} and isinstance(result, dict) and result.get("title"):
+                        answer = f"Готово. {'Добавил' if operation == 'create_event' else 'Обновил'} событие «{result['title']}» на {result['start_at'].replace('T', ' ')}."
+                    elif operation == "delete_event":
+                        answer = "Событие удалено." if result.get("deleted") else "Не нашёл такое событие."
+                    elif operation == "list_events" and isinstance(result, list):
+                        if not result:
+                            answer = "В выбранном диапазоне событий нет."
+                        else:
+                            lines = [f"• {item['start_at'].replace('T', ' ')} — {item['title']}" for item in result[:12]]
+                            answer = "Твои события:\\n" + "\\n".join(lines)
+                    else:
+                        answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
+                else:
+                    answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
             else:
                 answer = model_response.text or "Не удалось получить ответ от Gemini."
         else:
