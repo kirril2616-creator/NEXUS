@@ -13,11 +13,12 @@ from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardB
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
+from datetime import datetime
 from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
-from .agent import ask_nexus, SYSTEM_PROMPT
+from .agent import ask_nexus, SYSTEM_PROMPT, calendar_model_request, calendar_model_finish
 from . import database
 from .config import get_settings
 from .security import current_user, validate_telegram_init_data
@@ -142,6 +143,20 @@ class ChatRequest(BaseModel):
     provider: str = Field(default="gemini", pattern=r"^(gemini|mistral)$")
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
+    local_now: str = Field(default="", max_length=40)
+
+class CalendarEventCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=180)
+    description: str = Field(default="", max_length=2000)
+    start_at: str = Field(min_length=16, max_length=25)
+    end_at: str | None = Field(default=None, max_length=25)
+
+class CalendarEventUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=180)
+    description: str | None = Field(default=None, max_length=2000)
+    start_at: str | None = Field(default=None, max_length=25)
+    end_at: str | None = Field(default=None, max_length=25)
+    clear_end: bool = False
 
 class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
@@ -210,13 +225,52 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         for item in conversation_history
     )
     try:
-        answer = await asyncio.to_thread(
-            ask_nexus,
-            conversation,
-            {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
-            provider=data.provider,
-            images=images,
-        )
+        if data.provider == "gemini" and not images:
+            calendar_context = await database.list_calendar_events(user["id"], limit=80)
+            local_now = data.local_now or datetime.now().astimezone().isoformat(timespec="minutes")
+            model_response, calls = await asyncio.to_thread(calendar_model_request, conversation, local_now, calendar_context)
+            if calls:
+                results = []
+                for call in calls[:5]:
+                    name, args = call["name"], call["args"]
+                    if name == "list_events":
+                        start = parse_local_datetime(args.get("from_date") + "T00:00") if args.get("from_date") else None
+                        end = parse_local_datetime(args.get("to_date") + "T23:59") if args.get("to_date") else None
+                        result = await database.list_calendar_events(user["id"], start, end)
+                    elif name == "create_event":
+                        start_at = parse_local_datetime(args.get("start_at"))
+                        end_at = parse_local_datetime(args.get("end_at"))
+                        if not args.get("title") or not start_at or (end_at and end_at < start_at):
+                            result = {"error": "Некорректные данные события"}
+                        else:
+                            result = await database.create_calendar_event(user["id"], str(args["title"])[:180], start_at, end_at, str(args.get("description", ""))[:2000])
+                    elif name == "update_event":
+                        result = await database.update_calendar_event(
+                            user["id"], int(args.get("event_id", 0)),
+                            title=str(args["title"])[:180] if args.get("title") else None,
+                            description=str(args["description"])[:2000] if "description" in args else None,
+                            start_at=parse_local_datetime(args.get("start_at")),
+                            end_at=parse_local_datetime(args.get("end_at")),
+                            clear_end=bool(args.get("clear_end", False)),
+                        )
+                        if result is None:
+                            result = {"error": "Событие не найдено"}
+                    elif name == "delete_event":
+                        result = {"deleted": await database.delete_calendar_event(user["id"], int(args.get("event_id", 0)))}
+                    else:
+                        result = {"error": "Неизвестная операция"}
+                    results.append({"name": name, "result": result})
+                answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
+            else:
+                answer = model_response.text or "Не удалось получить ответ от Gemini."
+        else:
+            answer = await asyncio.to_thread(
+                ask_nexus,
+                conversation,
+                {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+                provider=data.provider,
+                images=images,
+            )
         await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
@@ -225,6 +279,66 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
     return {"reply": answer, "provider": data.provider}
+
+
+def parse_local_datetime(value: str | None):
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Дата должна быть в формате YYYY-MM-DDTHH:MM") from exc
+    if parsed.tzinfo is not None:
+        raise HTTPException(status_code=400, detail="Передавай локальную дату без часового пояса")
+    return parsed
+
+@app.get("/api/calendar/events")
+async def calendar_events(start: str | None = None, end: str | None = None, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    events = await database.list_calendar_events(
+        user["id"], parse_local_datetime(start) if start else None,
+        parse_local_datetime(end) if end else None,
+    )
+    return {"events": events}
+
+@app.post("/api/calendar/events")
+async def calendar_create_event(data: CalendarEventCreate, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    start_at, end_at = parse_local_datetime(data.start_at), parse_local_datetime(data.end_at)
+    if end_at and end_at < start_at:
+        raise HTTPException(status_code=400, detail="Окончание не может быть раньше начала")
+    event = await database.create_calendar_event(user["id"], data.title.strip(), start_at, end_at, data.description.strip())
+    return {"event": event}
+
+@app.patch("/api/calendar/events/{event_id}")
+async def calendar_update_event(event_id: int, data: CalendarEventUpdate, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    values = data.model_dump(exclude_unset=True)
+    start_at = parse_local_datetime(values.pop("start_at", None))
+    end_at = parse_local_datetime(values.pop("end_at", None))
+    clear_end = values.pop("clear_end", False)
+    event = await database.update_calendar_event(
+        user["id"], event_id,
+        title=values.get("title").strip() if values.get("title") else None,
+        description=values.get("description").strip() if values.get("description") is not None else None,
+        start_at=start_at, end_at=end_at, clear_end=clear_end,
+    )
+    if not event:
+        raise HTTPException(status_code=404, detail="Событие не найдено")
+    if event["end_at"] and event["end_at"] < event["start_at"]:
+        raise HTTPException(status_code=400, detail="Окончание не может быть раньше начала")
+    return {"event": event}
+
+@app.delete("/api/calendar/events/{event_id}")
+async def calendar_delete_event(event_id: int, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    if not await database.delete_calendar_event(user["id"], event_id):
+        raise HTTPException(status_code=404, detail="Событие не найдено")
+    return {"ok": True}
 
 @app.post("/api/codex/run")
 async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
