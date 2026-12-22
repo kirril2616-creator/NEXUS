@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import hashlib
 import logging
 import os
@@ -130,11 +132,32 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
+class ImageAttachment(BaseModel):
+    mime_type: str
+    data: str = Field(min_length=1, max_length=7_000_000)
+
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=8000)
+    message: str = Field(default="", max_length=8000)
+    images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
 
 class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
+    images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
+
+def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
+    decoded = []
+    allowed_types = {"image/jpeg", "image/png", "image/webp"}
+    for image in images:
+        if image.mime_type not in allowed_types:
+            raise HTTPException(status_code=415, detail="Поддерживаются только JPG, PNG и WebP.")
+        try:
+            raw = base64.b64decode(image.data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Некорректные данные изображения.") from exc
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Размер одного изображения не должен превышать 5 МБ.")
+        decoded.append((image.mime_type, raw))
+    return decoded
 
 @app.get("/api/assistant/history")
 async def assistant_history(user: dict = Depends(current_user)):
@@ -152,12 +175,16 @@ async def clear_assistant_history(user: dict = Depends(current_user)):
 
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
-    if not data.message.strip():
-        raise HTTPException(status_code=400, detail="Message is empty")
+    if not data.message.strip() and not data.images:
+        raise HTTPException(status_code=400, detail="Message or image is required")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
+    images = decode_images(data.images)
+    stored_message = data.message.strip() or "Проанализируй прикреплённое изображение."
+    if images:
+        stored_message += f" [Прикреплено изображений: {len(images)}]"
     previous = await database.get_history(user["id"], limit=20)
-    conversation_history = previous + [{"role": "user", "text": data.message[:8000]}]
+    conversation_history = previous + [{"role": "user", "text": stored_message[:8000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
         for item in conversation_history
@@ -167,8 +194,9 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             ask_nexus,
             conversation,
             {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+            images=images,
         )
-        await database.save_exchange(user["id"], data.message[:8000], answer)
+        await database.save_exchange(user["id"], stored_message[:8000], answer)
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
@@ -183,6 +211,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Gemini API key is not configured")
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    images = decode_images(data.images)
     url = settings.codex_worker_url.rstrip("/") + "/run"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
@@ -196,6 +225,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
                     "telegram_user_id": int(user["id"]),
                     "prompt": data.prompt.strip(),
                     "model": settings.gemini_model,
+                    "images": [{"mime_type": mime, "data": base64.b64encode(raw).decode("ascii")} for mime, raw in images],
                 },
             )
     except httpx.TimeoutException as exc:
