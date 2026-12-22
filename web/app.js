@@ -8,7 +8,10 @@ const initData=tg?.initData||"";
 const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
-const history=[];
+let history=[];
+let geminiHistory=[];
+let codexHistory=read("codex_history");
+let activeProvider="gemini";
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
@@ -92,10 +95,10 @@ async function loadHistory(){
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length,...(data.messages||[]).map(item=>({
+    geminiHistory=(data.messages||[]).map(item=>({
       text:item.text,from:item.role==="user"?"user":"bot"
-    })));
-    drawHistory();
+    }));
+    if(activeProvider==="gemini"){history=geminiHistory;drawHistory()}
   }catch(error){
     toast("Не удалось загрузить историю: "+error.message);
   }
@@ -115,6 +118,22 @@ function drawHistory(){
   });
   box.scrollTop=box.scrollHeight;
 }
+function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory))}
+function switchProvider(provider){
+  if(provider!=="gemini"&&provider!=="codex")return;
+  if(activeProvider===provider)return;
+  if(activeProvider==="gemini")geminiHistory=history;
+  else{codexHistory=history;persistCodexHistory()}
+  activeProvider=provider;
+  history=provider==="gemini"?geminiHistory:codexHistory;
+  document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
+  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":"<i></i> CODEX · AGENT";
+  $("modelStatus").textContent=provider==="gemini"?"ONLINE":"CODE";
+  $("chatInput").placeholder=provider==="gemini"?"Напиши сообщение...":"Опиши задачу для Codex...";
+  document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
+  drawHistory();
+}
+document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>switchProvider(el.dataset.provider)));
 async function sendMessage(value){
   const message=value.trim();if(!message)return;
   const pending={text:"Думаю…",from:"bot",pending:true};
@@ -123,23 +142,29 @@ async function sendMessage(value){
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
   try{
-    const response=await fetch("/api/assistant/chat",{
+    const isCodex=activeProvider==="codex";
+    const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({message})
+      body:JSON.stringify(isCodex?{prompt:message}:{message})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
     pending.text=data.reply||"Пустой ответ от Gemini.";
   }catch(error){pending.text="Ошибка: "+error.message}
-  pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();input.focus({preventScroll:true});
+  pending.pending=false;input.disabled=false;send.disabled=false;
+  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}
+  drawHistory();input.focus({preventScroll:true});
 }
 $("chatForm").onsubmit=event=>{
   event.preventDefault();const input=$("chatInput"),value=input.value.trim();if(!value)return;
   input.value="";sendMessage(value);
 };
 $("clearChat").onclick=async()=>{
+  if(activeProvider==="codex"){
+    history.splice(0,history.length);codexHistory=history;persistCodexHistory();drawHistory();toast("История Codex очищена");return;
+  }
   if(!initData){toast("Открой NEXUS через Telegram");return}
   const button=$("clearChat");button.disabled=true;
   try{
@@ -150,7 +175,7 @@ $("clearChat").onclick=async()=>{
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);drawHistory();toast("История очищена");
+    history.splice(0,history.length);geminiHistory=history;drawHistory();toast("История очищена");
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
