@@ -144,6 +144,7 @@ class ChatRequest(BaseModel):
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     local_now: str = Field(default="", max_length=40)
+    edit_message_id: int | None = Field(default=None, gt=0)
 
 class CalendarEventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=180)
@@ -218,7 +219,13 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Mistral API key is not configured")
     if data.provider == "gemini" and not settings.gemini_api_key:
         raise HTTPException(status_code=503, detail="Gemini API key is not configured")
-    previous = await database.get_history(user["id"], limit=12, provider=data.provider)
+    if data.edit_message_id is not None:
+        full_history = await database.get_history(user["id"], limit=100, provider=data.provider)
+        if not any(item["id"] == data.edit_message_id and item["role"] == "user" for item in full_history):
+            raise HTTPException(status_code=404, detail="Исходное сообщение не найдено")
+        previous = await database.get_history_before(user["id"], data.edit_message_id, limit=12, provider=data.provider)
+    else:
+        previous = await database.get_history(user["id"], limit=12, provider=data.provider)
     conversation_history = previous[-12:] + [{"role": "user", "text": stored_message[:6000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
@@ -289,14 +296,18 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                 provider=data.provider,
                 images=images,
             )
-        await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
+        if data.edit_message_id is not None:
+            new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
+        else:
+            await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
+            new_message_id = None
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    return {"reply": answer, "provider": data.provider}
+    return {"reply": answer, "provider": data.provider, "user_message_id": new_message_id}
 
 
 def parse_local_datetime(value: str | None):
