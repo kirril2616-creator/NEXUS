@@ -9,7 +9,7 @@ from contextlib import asynccontextmanager
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, BufferedInputFile
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
@@ -148,6 +148,10 @@ class ImageGenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
     model: str = Field(default="black-forest-labs/flux.1-schnell", max_length=120)
     aspect_ratio: str = Field(default="1:1", pattern=r"^(1:1|3:2|2:3|16:9|9:16)$")
+
+class SendGeneratedImageRequest(BaseModel):
+    mime_type: str = Field(default="image/jpeg", pattern=r"^image/(jpeg|png|webp)$")
+    data: str = Field(min_length=1, max_length=28_000_000)
 
 def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
     decoded = []
@@ -301,7 +305,32 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
         logger.exception("Pollinations connection failed")
         raise HTTPException(status_code=502, detail="Не удалось подключиться к Pollinations") from exc
 
-@app.get("/health")
+
+@app.post("/api/images/send-to-chat")
+async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Depends(current_user)):
+    if not bot:
+        raise HTTPException(status_code=503, detail="Telegram bot is not configured")
+    try:
+        raw = base64.b64decode(data.data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Некорректные данные изображения") from exc
+    if not raw or len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Размер изображения превышает 20 МБ")
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[data.mime_type]
+    try:
+        await bot.send_document(
+            chat_id=int(user["id"]),
+            document=BufferedInputFile(raw, filename=f"nexus-image.{extension}"),
+            caption="✦ Изображение из NEXUS Image Studio",
+        )
+    except Exception as exc:
+        logger.exception("Failed to send generated image to Telegram chat")
+        raise HTTPException(
+            status_code=502,
+            detail="Не удалось отправить файл в Telegram. Открой чат с ботом и нажми Start, затем попробуй снова.",
+        ) from exc
+    return {"ok": True}
+\n@app.get("/health")
 async def health():
     return {
         "status": "online",
