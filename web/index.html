@@ -24,6 +24,7 @@
 <div class="workspace-grid">
 <button class="workspace-card assistant-card" data-go="assistant"><span class="card-top"><span class="card-icon">✳</span><span class="card-arrow">↗</span></span><span class="card-title">AI Ассистент</span><span class="card-description">Диалог, идеи и анализ с AI</span><span class="card-meta"><i></i> GEMINI · CODING AGENT</span><span class="card-glow"></span></button>
 <button class="workspace-card image-card" data-go="image-studio"><span class="card-top"><span class="card-icon">▧</span><span class="card-arrow">↗</span></span><span class="card-title">Image Studio</span><span class="card-description">Создание изображений с AI</span><span class="card-meta">POLLINATIONS AI</span></button>
+<button class="workspace-card calendar-card" data-go="calendar"><span class="card-top"><span class="card-icon">▦</span><span class="card-arrow">↗</span></span><span class="card-title">Календарь</span><span class="card-description">События и расписание</span><span class="card-meta">NEXUS CALENDAR</span></button>
 <button class="workspace-card tasks-card" data-go="tasks"><span class="card-top"><span class="card-icon">✓</span><span class="card-arrow">↗</span></span><span class="card-title">Задачи</span><span class="card-description">Держи планы под контролем</span><span class="card-meta" id="taskCountLabel">0 задач</span></button>
 <button class="workspace-card notes-card" data-go="notes"><span class="card-top"><span class="card-icon">⌁</span><span class="card-arrow">↗</span></span><span class="card-title">Заметки</span><span class="card-description">Мысли, которые стоит сохранить</span><span class="card-meta" id="noteCountLabel">0 заметок</span></button>
 </div>
@@ -56,10 +57,27 @@
 <div id="imageResult" class="image-result"><div class="image-result-empty"><span>▧</span><b>Твоё изображение появится здесь</b><small>Выбери модель, задай описание и запусти генерацию.</small></div></div>
 <div class="studio-footnote">Генерация может расходовать баланс Pollinations. Проверяй бюджет API-ключа.</div>
 </section>
+<section class="view content-view calendar-view" id="view-calendar">
+<div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Календарь<span>.</span></h1><p>Планы, встречи и важные даты в одном месте.</p></div>
+<div class="calendar-toolbar"><button id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><h2 id="calendarMonth">Месяц</h2><button id="calendarNext" type="button" aria-label="Следующий месяц">›</button><button id="calendarToday" class="calendar-today" type="button">Сегодня</button></div>
+<div class="calendar-weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div>
+<div id="calendarGrid" class="calendar-grid"></div>
+<div class="calendar-day-heading"><b id="calendarSelectedDate">Выбери день</b><button id="calendarAdd" type="button">＋ Событие</button></div>
+<div id="calendarDayEvents" class="calendar-events"></div>
+<form id="calendarEventForm" class="calendar-event-form" hidden>
+<div class="calendar-form-heading"><b id="calendarFormTitle">Новое событие</b><button id="calendarCancel" type="button" aria-label="Закрыть">×</button></div>
+<input id="calendarEventTitle" placeholder="Название события" maxlength="180" required>
+<div class="calendar-form-row"><label>Дата<input id="calendarEventDate" type="date" required></label><label>Начало<input id="calendarEventTime" type="time" value="12:00" required></label></div>
+<div class="calendar-form-row"><label>Окончание<input id="calendarEventEnd" type="time"></label></div>
+<textarea id="calendarEventDescription" placeholder="Описание (необязательно)" maxlength="2000"></textarea>
+<div class="calendar-form-actions"><button type="submit">Сохранить</button><button id="calendarDelete" type="button" hidden>Удалить</button></div>
+</form>
+<div class="calendar-hint">Можно управлять календарём и через Gemini: «Запиши встречу завтра в 15:00».</div>
+</section>
 <section class="view content-view" id="view-tasks"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Мои задачи<span>.</span></h1><p>Маленькие шаги. Большие результаты.</p></div><form id="taskForm" class="simple-form"><input id="taskInput" placeholder="Добавить новую задачу..." maxlength="180"><button aria-label="Добавить задачу">＋</button></form><div class="list-meta"><b>ТВОЙ СПИСОК</b><span id="taskCountLabel2">0 задач</span></div><div id="taskList" class="entry-list"></div></section>
 <section class="view content-view" id="view-notes"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> QUICK CAPTURE</div><h1>Заметки<span>.</span></h1><p>Сохраняй идеи, пока они не улетели.</p></div><form id="noteForm" class="note-form"><input id="noteTitle" placeholder="Заголовок заметки" maxlength="100"><textarea id="noteBody" placeholder="Запиши свою мысль..." maxlength="3000"></textarea><button>Сохранить заметку <span>↗</span></button></form><div class="list-meta"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel2">0 заметок</span></div><div id="noteList" class="notes-grid"></div></section>
 <section class="view content-view" id="view-settings"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PREFERENCES</div><h1>Настройки<span>.</span></h1><p>Твоё пространство NEXUS.</p></div><div class="settings-panel"><div class="settings-row"><span>Визуальная тема</span><b>AMOLED / MONOCHROME</b></div><div class="settings-row"><span>AI-провайдер</span><b>GEMINI</b></div><div class="settings-row"><span>Версия</span><b>2.2 · MONOCHROME</b></div></div></section>
 </main>
-<nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="image-studio"><span>▧</span>Image</button><button data-view="tasks"><span>✓</span>Задачи</button><button data-view="notes"><span>⌁</span>Заметки</button><button data-view="settings"><span>⚙</span>Ещё</button></nav>
+<nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="image-studio"><span>▧</span>Image</button><button data-view="calendar"><span>▦</span>Календарь</button><button data-view="tasks"><span>✓</span>Задачи</button><button data-view="notes"><span>⌁</span>Заметки</button><button data-view="settings"><span>⚙</span>Ещё</button></nav>
 </div><div id="toast" class="toast"></div><script src="/app.js"></script>
 </body></html>
