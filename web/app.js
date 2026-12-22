@@ -30,6 +30,7 @@ function toast(message){
 }
 function go(view){
   if(view!=="voice"&&voiceSocket)stopVoice();
+  if(view!=="assistant"){ $("chatInput")?.blur(); closeModelPicker(); }
   document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
   document.body.classList.toggle("chat-open",view==="assistant");
@@ -173,7 +174,7 @@ function switchProvider(provider){
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
 }
-document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>switchProvider(el.dataset.provider)));
+document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{switchProvider(el.dataset.provider);closeModelPicker()}));
 function openModelPicker(){
   $("modelPickerMenu").hidden=false;$("modelPickerBackdrop").hidden=false;
   $("modelPickerButton").setAttribute("aria-expanded","true");
@@ -235,7 +236,7 @@ async function sendMessage(value,images=[],editMeta=null){
   const pending={text:"Думаю…",from:"bot",pending:true};
   if(editMeta)history.splice(editMeta.index);
   history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
-  const input=$("chatInput"),send=$("chatForm").querySelector("button");
+  const input=$("chatInput"),send=$("sendMessage");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
   try{
