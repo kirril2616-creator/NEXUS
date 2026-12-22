@@ -5,6 +5,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", env_file_encoding="utf-8", extra="ignore")
     telegram_bot_token: str = ""
+    database_url: str = ""
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"))
     gemini_model: str = "gemini-3.5-flash-lite"
     allowed_telegram_ids: str = ""
