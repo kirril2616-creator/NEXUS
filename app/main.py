@@ -179,6 +179,8 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
 
 @app.post("/api/codex/run")
 async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured")
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     url = settings.codex_worker_url.rstrip("/") + "/run"
