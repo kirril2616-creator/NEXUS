@@ -54,7 +54,7 @@ async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") 
     if _pool is None:
         raise RuntimeError("Database is not connected")
     rows = await _pool.fetch("""
-        SELECT role, content FROM (
+        SELECT id, role, content FROM (
             SELECT id, role, content
             FROM nexus_chat_messages
             WHERE telegram_user_id = $1 AND provider = $3
@@ -63,7 +63,7 @@ async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") 
         ) recent
         ORDER BY id ASC
     """, user_id, limit, provider)
-    return [{"role": row["role"], "text": row["content"]} for row in rows]
+    return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
 
 async def save_exchange(user_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> None:
     if _pool is None:
