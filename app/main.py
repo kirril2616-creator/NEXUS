@@ -13,7 +13,7 @@ from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardB
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from fastapi import FastAPI, Header, HTTPException, Request, Depends
+from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response
 
 from .agent import ask_nexus
 from . import database
@@ -144,6 +144,11 @@ class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
 
+class ImageGenerationRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    model: str = Field(default="black-forest-labs/flux.1-schnell", max_length=120)
+    aspect_ratio: str = Field(default="1:1", pattern=r"^(1:1|3:2|2:3|16:9|9:16)$")
+
 def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
     decoded = []
     allowed_types = {"image/jpeg", "image/png", "image/webp"}
@@ -241,6 +246,51 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Codex Worker returned invalid JSON") from exc
     return result
+
+@app.post("/api/images/generate")
+async def generate_image(data: ImageGenerationRequest, user: dict = Depends(current_user)):
+    api_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Pollinations API key is not configured on the server")
+    allowed_models = {
+        "black-forest-labs/flux.1-schnell",
+        "google/gemini-3.1-flash-image",
+        "bytedance/seedream-4.5",
+        "openai/gpt-image-1.5",
+    }
+    if data.model not in allowed_models:
+        raise HTTPException(status_code=400, detail="Unsupported image model")
+    dimensions = {
+        "1:1": (1024, 1024),
+        "3:2": (1152, 768),
+        "2:3": (768, 1152),
+        "16:9": (1280, 720),
+        "9:16": (720, 1280),
+    }
+    width, height = dimensions[data.aspect_ratio]
+    from urllib.parse import quote
+    url = "https://gen.pollinations.ai/image/" + quote(data.prompt.strip(), safe="")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=15.0), follow_redirects=True) as client:
+            upstream = await client.get(
+                url,
+                params={"model": data.model, "width": width, "height": height, "nologo": "true"},
+                headers={"Authorization": f"Bearer {api_key}", "Accept": "image/*"},
+            )
+        if upstream.status_code >= 400:
+            logger.warning("Pollinations image request failed with HTTP %s", upstream.status_code)
+            raise HTTPException(status_code=502, detail=f"Pollinations вернул ошибку HTTP {upstream.status_code}")
+        content_type = upstream.headers.get("content-type", "image/jpeg").split(";")[0]
+        if not content_type.startswith("image/"):
+            raise HTTPException(status_code=502, detail="Pollinations вернул не изображение")
+        if len(upstream.content) > 20 * 1024 * 1024:
+            raise HTTPException(status_code=502, detail="Изображение превышает допустимый размер")
+        return Response(content=upstream.content, media_type=content_type, headers={"Cache-Control": "no-store"})
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Генерация изображения заняла слишком много времени") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Pollinations connection failed")
+        raise HTTPException(status_code=502, detail="Не удалось подключиться к Pollinations") from exc
 
 @app.get("/health")
 async def health():
