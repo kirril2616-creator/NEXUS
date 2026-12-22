@@ -10,8 +10,6 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     mistral_api_key: str = ""
     mistral_model: str = "mistral-small-latest"
-    zai_api_key: str = Field(default="", validation_alias=AliasChoices("NEXUS_ZAI_API_KEY", "ZAI_API_KEY"))
-    zai_model: str = "glm-5.4"
     codex_worker_url: str = Field(default="", validation_alias=AliasChoices("CODEX_WORKER_URL", "NEXUS_CODEX_WORKER_URL"))
     codex_worker_token: str = Field(default="", validation_alias=AliasChoices("NEXUS_CODEX_WORKER_TOKEN"))
     allowed_telegram_ids: str = ""
