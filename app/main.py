@@ -186,8 +186,15 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
             response = await client.post(
                 url,
-                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
-                json={"telegram_user_id": int(user["id"]), "prompt": data.prompt.strip()},
+                headers={
+                    "X-Nexus-Worker-Token": settings.codex_worker_token,
+                    "X-Nexus-Gemini-Key": settings.gemini_api_key,
+                },
+                json={
+                    "telegram_user_id": int(user["id"]),
+                    "prompt": data.prompt.strip(),
+                    "model": settings.gemini_model,
+                },
             )
     except httpx.TimeoutException as exc:
         raise HTTPException(status_code=504, detail="Codex Worker timed out") from exc
