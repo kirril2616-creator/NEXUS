@@ -1,73 +1,19 @@
 <!doctype html>
-<html lang="ru">
-<head>
-  <meta charset="UTF-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-  <meta name="theme-color" content="#09090d">
-  <title>NEXUS — Personal AI</title>
-  <script src="https://telegram.org/js/telegram-web-app.js"></script>
-  <link rel="preconnect" href="https://fonts.googleapis.com">
-  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="/style.css">
-</head>
-<body>
-<div class="ambient ambient-one"></div><div class="ambient ambient-two"></div>
-<div class="shell">
-  <aside class="sidebar">
-    <a class="brand" href="#"><span class="brand-mark">N</span><span>NEXUS<small>PERSONAL AI</small></span></a>
-    <div class="side-label">WORKSPACE</div>
-    <button class="nav-item active" data-view="home"><span class="nav-icon">⌂</span> Обзор</button>
-    <button class="nav-item" data-view="assistant"><span class="nav-icon">✳</span> AI Ассистент <i class="live-dot"></i></button>
-    <button class="nav-item" data-view="tasks"><span class="nav-icon">▤</span> Мои задачи</button>
-    <button class="nav-item" data-view="notes"><span class="nav-icon">▧</span> Заметки</button>
-    <div class="sidebar-bottom"><div class="mini-profile"><div class="avatar" id="avatar">N</div><div><b id="sideName">Пользователь</b><small>PERSONAL SPACE</small></div><span class="more">•••</span></div></div>
-  </aside>
-  <main class="main">
-    <header class="topbar"><div class="crumb">WORKSPACE <span>/</span> <b id="crumbName">OVERVIEW</b></div><div class="top-actions"><span class="system-status"><i></i> Все системы работают</span><div class="top-avatar" id="topAvatar">N</div></div></header>
-    <section class="view active" id="view-home">
-      <div class="welcome"><div><div class="overline"><span class="pink-line"></span> ТВОЁ ПРОСТРАНСТВО</div><h1>Всё важное.<br><em>В одном месте.</em></h1><p>Привет, <b id="helloName">пользователь</b>. Чем займёмся сегодня?</p></div><div class="orb-wrap"><div class="orb"><div class="orb-core">N</div></div><span class="orb-caption">NEXUS CORE <i>● ONLINE</i></span></div></div>
-      <div class="stats-grid">
-        <article class="stat-card"><div class="stat-head"><span>АКТИВНЫЕ ЗАДАЧИ</span><span class="stat-symbol">▤</span></div><strong id="taskStat">0</strong><small>То, что ещё предстоит</small></article>
-        <article class="stat-card"><div class="stat-head"><span>ЗАМЕТКИ</span><span class="stat-symbol">▧</span></div><strong id="noteStat">0</strong><small>Твои идеи и мысли</small></article>
-        <article class="stat-card accent-card"><div class="stat-head"><span>AI ASSISTANT</span><span class="stat-symbol">✳</span></div><strong>READY</strong><small>Gemini на связи</small></article>
-      </div>
-      <div class="section-heading"><div><div class="overline">БЫСТРЫЙ ДОСТУП</div><h2>Продолжим работу</h2></div></div>
-      <div class="quick-grid">
-        <button class="quick-card" data-go="assistant"><span class="quick-icon pink">✳</span><b>Поговорить с AI</b><small>Идеи, вопросы, помощь</small><span class="quick-arrow">↗</span></button>
-        <button class="quick-card" data-go="tasks"><span class="quick-icon">▤</span><b>Добавить задачу</b><small>Планируй свой день</small><span class="quick-arrow">↗</span></button>
-        <button class="quick-card" data-go="notes"><span class="quick-icon">▧</span><b>Создать заметку</b><small>Сохрани важную мысль</small><span class="quick-arrow">↗</span></button>
-      </div>
-      <div class="bottom-note"><span class="spark">✦</span><div><b>NEXUS CORE</b><p>Твой цифровой помощник. Умнее процессы, проще решения.</p></div><span class="note-version">BETA 1.0</span></div>
-    </section>
-    <section class="view" id="view-assistant">
-      <div class="chat-card">
-        <div class="chat-top">
-          <button id="chatBack" class="chat-back" aria-label="Назад">←</button>
-          <div class="core-avatar">✳</div>
-          <div class="chat-identity"><b>NEXUS</b><small><i></i> GEMINI · ONLINE</small></div>
-          <button id="clearChat" class="icon-button" title="Очистить чат" aria-label="Очистить чат">↻</button>
-        </div>
-        <div id="chatMessages" class="chat-messages"><div class="message-row"><div class="message-avatar">N</div><div class="message bot-message">Привет! Я NEXUS. Чем могу помочь?</div></div></div>
-        <div class="chat-bottom">
-          <div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги составить план</button></div>
-          <form id="chatForm" class="chat-compose"><input id="chatInput" autocomplete="off" placeholder="Сообщение для NEXUS..." maxlength="8000"><button aria-label="Отправить">↑</button></form>
-          <div class="chat-disclaimer">NEXUS может ошибаться. Проверяй важную информацию.</div>
-        </div>
-      </div>
-    </section>
-    <section class="view" id="view-tasks">
-      <div class="page-intro"><div class="overline"><span class="pink-line"></span> PERSONAL PRODUCTIVITY</div><h1>Мои <em>задачи</em></h1><p>Держи планы под контролем. Маленькие шаги тоже ведут к результату.</p></div>
-      <div class="content-card"><form id="taskForm" class="add-form"><input id="taskInput" placeholder="Что нужно сделать?" maxlength="180"><button>＋ Добавить</button></form><div class="list-heading"><b>ТВОЙ СПИСОК</b><span id="taskCountLabel">0 задач</span></div><div id="taskList" class="entry-list"><div class="empty-state">Пока задач нет. Самое время добавить первую.</div></div></div>
-    </section>
-    <section class="view" id="view-notes">
-      <div class="page-intro"><div class="overline"><span class="pink-line"></span> PERSONAL KNOWLEDGE</div><h1>Твои <em>заметки</em></h1><p>Мысли, идеи и всё, что не хочется терять.</p></div>
-      <div class="content-card"><form id="noteForm" class="note-editor"><input id="noteTitle" placeholder="Название заметки" maxlength="100"><textarea id="noteBody" placeholder="Запиши свою мысль..." maxlength="3000"></textarea><div class="editor-footer"><span>Сохраняется на этом устройстве</span><button>Сохранить заметку ↗</button></div></form><div class="list-heading"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel">0 заметок</span></div><div id="noteList" class="notes-grid"><div class="empty-state">Здесь появятся твои заметки.</div></div></div>
-    </section>
-    <section class="view" id="view-settings"><div class="page-intro"><div class="overline">PREFERENCES</div><h1>Настройки</h1><p>Параметры твоего NEXUS.</p></div><div class="content-card settings-card"><div><b>Интерфейс</b><small>Чёрная тема с розовыми акцентами</small></div><span class="theme-chip">DARK / PINK</span><div class="settings-divider"></div><div><b>Версия приложения</b><small>NEXUS Mini App · Beta 1.0</small></div></div></section>
-    <footer><span>© 2026 NEXUS AI</span><span>BUILT FOR YOUR FLOW <b>✳</b></span></footer>
-  </main>
-  <nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="tasks"><span>▤</span>Задачи</button><button data-view="notes"><span>▧</span>Заметки</button><button data-view="settings"><span>⚙</span>Ещё</button></nav>
-</div>
-<div id="toast" class="toast"></div><script src="/app.js"></script>
-</body></html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover"><meta name="theme-color" content="#000000"><title>NEXUS</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script><link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin><link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet"><link rel="stylesheet" href="/style.css"></head>
+<body><div class="app-shell"><header class="topbar"><a class="brand" href="#" data-view="home"><span class="brand-symbol">N</span>NEXUS</a><div class="top-user"><i></i><span id="helloName">пользователь</span></div></header>
+<main>
+<section class="view active" id="view-home"><div class="hero"><div class="eyebrow"><i></i> PERSONAL AI SPACE</div><h1>Твой мир.<br><em>Твои правила.</em></h1><p>Один интерфейс. Два ИИ. Никакого лишнего шума.</p><button class="primary-cta" data-go="assistant">Открыть AI-чат <b>↗</b></button></div>
+<div class="home-section"><div class="section-kicker">WORKSPACE</div>
+<button class="home-link" data-go="assistant"><span class="link-icon">✳</span><span><b>AI Ассистент</b><small>Gemini и OpenAI в одном чате</small></span><i>↗</i></button>
+<button class="home-link" data-go="tasks"><span class="link-icon">✓</span><span><b>Задачи</b><small id="taskCountLabel">0 задач</small></span><i>↗</i></button>
+<button class="home-link" data-go="notes"><span class="link-icon">≡</span><span><b>Заметки</b><small id="noteCountLabel">0 заметок</small></span><i>↗</i></button></div><div class="home-footer"><span>NEXUS CORE</span><span>AMOLED BLACK <i>●</i></span></div></section>
+<section class="view chat-view" id="view-assistant"><div class="chat-header"><button id="chatBack" class="back-button" aria-label="Назад">←</button><div class="chat-title"><b>AI CHAT</b><small>Выбери своего помощника</small></div><button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button></div>
+<div class="provider-bar"><button class="provider-option active" data-provider="gemini"><i></i>Gemini</button><button class="provider-option" data-provider="openai"><i></i>OpenAI</button></div>
+<div class="model-row"><span id="modelLabel">GEMINI · FLASH LITE</span><select id="modelSelect" aria-label="Модель OpenAI"><option value="gpt-6.1-terra">GPT-6.1 Terra</option><option value="gpt-6-luna">GPT-6 Luna</option><option value="gpt-6.3-astra">GPT-6.3 Astra</option></select></div>
+<div id="chatMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark">N</div><h2>На связи.</h2><p>Выбери модель и начни диалог.</p></div></div>
+<div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button></div><form id="chatForm" class="chat-compose"><input id="chatInput" autocomplete="off" placeholder="Напиши сообщение..." maxlength="8000"><button aria-label="Отправить">↑</button></form><div class="chat-disclaimer">Ответы ИИ могут содержать ошибки</div></div></section>
+<section class="view content-view" id="view-tasks"><div class="page-heading"><div class="section-kicker">WORKSPACE</div><h1>Мои задачи<em>.</em></h1><p>Всё по делу. Без лишнего.</p></div><form id="taskForm" class="simple-form"><input id="taskInput" placeholder="Что нужно сделать?" maxlength="180"><button>＋</button></form><div class="list-meta"><b>СПИСОК</b><span id="taskCountLabel2">0 задач</span></div><div id="taskList" class="entry-list"></div></section>
+<section class="view content-view" id="view-notes"><div class="page-heading"><div class="section-kicker">WORKSPACE</div><h1>Заметки<em>.</em></h1><p>Сохраняй то, что важно.</p></div><form id="noteForm" class="note-form"><input id="noteTitle" placeholder="Название заметки" maxlength="100"><textarea id="noteBody" placeholder="Твоя мысль..." maxlength="3000"></textarea><button>Сохранить заметку ↗</button></form><div class="list-meta"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel2">0 заметок</span></div><div id="noteList" class="notes-grid"></div></section>
+<section class="view content-view" id="view-settings"><div class="page-heading"><div class="section-kicker">PREFERENCES</div><h1>Настройки<em>.</em></h1></div><div class="settings-row"><span>Тема</span><b>AMOLED BLACK</b></div><div class="settings-row"><span>AI-провайдеры</span><b>Gemini · OpenAI</b></div><div class="settings-row"><span>Версия</span><b>BETA 2.0</b></div></section>
+</main><nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="tasks"><span>✓</span>Задачи</button><button data-view="notes"><span>≡</span>Заметки</button><button data-view="settings"><span>⚙</span>Ещё</button></nav></div><div id="toast" class="toast"></div><script src="/app.js"></script></body></html>
