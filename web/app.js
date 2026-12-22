@@ -295,12 +295,60 @@ const user=tg?.initDataUnsafe?.user;if(user){$("helloName").textContent=user.fir
 renderStats();renderTasks();renderNotes();loadHistory();
 
 let generatedImageUrl=null;
+let imageQuotaTimer=null,imageQuotaResetAt=null;
+function formatQuotaCountdown(){
+  if(!imageQuotaResetAt)return "";
+  const seconds=Math.max(0,Math.floor((imageQuotaResetAt-Date.now())/1000));
+  const hours=Math.floor(seconds/3600),minutes=Math.floor((seconds%3600)/60),secs=seconds%60;
+  return [hours,minutes,secs].map(v=>String(v).padStart(2,"0")).join(":");
+}
+function renderImageQuota(data){
+  const el=$("imageQuota");
+  if($("imageModel").value!=="lightcanvasai/z-image-turbo"){el.hidden=true;return}
+  el.hidden=false;
+  if(data){
+    imageQuotaResetAt=new Date(data.reset_at).getTime();
+    el.dataset.remaining=String(data.remaining);
+    $("generateImage").disabled=data.remaining<=0;
+    el.textContent=(data.remaining<=0?"Лимит исчерпан":"Осталось "+data.remaining+" из 10")+" · сброс через "+formatQuotaCountdown()+" UTC";
+  }else{
+    el.textContent="Проверяем дневной лимит LightCanvas…";
+  }
+}
+async function loadImageQuota(){
+  if($("imageModel").value!=="lightcanvasai/z-image-turbo"){renderImageQuota(null);return}
+  renderImageQuota(null);
+  try{
+    const response=await fetch("/api/images/quota",{headers:{"X-Telegram-Init-Data":initData}});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.detail||"Не удалось проверить лимит");
+    renderImageQuota(data);
+  }catch(error){
+    $("imageQuota").hidden=false;
+    $("imageQuota").textContent="Лимит недоступен: "+error.message;
+  }
+}
+function onImageModelChange(){
+  const lightcanvas=$("imageModel").value==="lightcanvasai/z-image-turbo";
+  $("imageRatio").disabled=lightcanvas;
+  if(lightcanvas)$("imageRatio").value="1:1";
+  loadImageQuota();
+}
+$("imageModel").addEventListener("change",onImageModelChange);
+imageQuotaTimer=setInterval(()=>{
+  if($("imageModel").value==="lightcanvasai/z-image-turbo"&&imageQuotaResetAt){
+    const remaining=Number($("imageQuota").dataset.remaining||0);
+    $("imageQuota").textContent=(remaining<=0?"Лимит исчерпан":"Осталось "+remaining+" из 10")+" · сброс через "+formatQuotaCountdown()+" UTC";
+    if(Date.now()>=imageQuotaResetAt)loadImageQuota();
+  }
+},1000);
 $("imageForm").onsubmit=async event=>{
   event.preventDefault();
   const prompt=$("imagePrompt").value.trim();
   if(!prompt)return;
   if(!initData){toast("Открой NEXUS через Telegram");return}
-  const button=$("generateImage"),result=$("imageResult");
+  const button=$("generateImage"),result=$("imageResult"),model=$("imageModel").value;
+  if(model==="lightcanvasai/z-image-turbo"&&Number($("imageQuota").dataset.remaining||0)<=0){toast("Дневной лимит LightCanvas исчерпан");return}
   button.disabled=true;
   button.innerHTML="<span>◌</span> Генерируем... <b>…</b>";
   result.innerHTML="<div class='image-result-empty'><span>◌</span><b>Создаём изображение</b><small>Это может занять некоторое время. Не закрывай вкладку.</small></div>";
@@ -308,7 +356,7 @@ $("imageForm").onsubmit=async event=>{
     const response=await fetch("/api/images/generate",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({prompt,model:$("imageModel").value,aspect_ratio:$("imageRatio").value})
+      body:JSON.stringify({prompt,model,aspect_ratio:$("imageRatio").value})
     });
     if(!response.ok){
       const raw=await response.text();let data;
@@ -321,7 +369,7 @@ $("imageForm").onsubmit=async event=>{
     generatedImageUrl=URL.createObjectURL(blob);
     result.replaceChildren();
     const image=document.createElement("img");image.src=generatedImageUrl;image.alt=prompt;
-    image.style.aspectRatio=$("imageRatio").value.replace(":"," / ");
+    image.style.aspectRatio=model==="lightcanvasai/z-image-turbo"?"1 / 1":$("imageRatio").value.replace(":"," / ");
     const actions=document.createElement("div");actions.className="image-result-actions";
     const send=document.createElement("button");send.type="button";send.textContent="↗ Отправить изображение в Telegram";
     send.onclick=async()=>{
@@ -355,8 +403,10 @@ $("imageForm").onsubmit=async event=>{
   }finally{
     button.disabled=false;
     button.innerHTML="<span>✳</span> Создать изображение <b>↗</b>";
+    if(model==="lightcanvasai/z-image-turbo")await loadImageQuota();
   }
 };
+onImageModelChange();
 
 $("voiceLaunch").onclick=()=>go("voice");
 $("voiceBack").onclick=()=>go("assistant");
