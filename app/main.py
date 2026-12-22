@@ -17,7 +17,7 @@ from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, 
 from google import genai
 from google.genai import types
 
-from .agent import ask_nexus
+from .agent import ask_nexus, SYSTEM_PROMPT
 from . import database
 from .config import get_settings
 from .security import current_user, validate_telegram_init_data
