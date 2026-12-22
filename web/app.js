@@ -33,6 +33,7 @@ function go(view){
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
   document.body.classList.toggle("chat-open",view==="assistant");
   document.body.classList.toggle("voice-open",view==="voice");
+  if(view==="calendar")loadCalendar();
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
   if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
@@ -201,7 +202,7 @@ async function sendMessage(value,images=[]){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:new Date().toISOString().slice(0,16),images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
@@ -465,3 +466,87 @@ async function startVoice(){
   }
 }
 
+
+
+// NEXUS Calendar
+let calendarMonth=new Date();calendarMonth.setDate(1);
+let calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);
+let calendarEvents=[];let editingCalendarEvent=null;
+const localDate=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+const calendarRequest=async(url,options={})=>{
+  if(!initData)throw Error("Открой NEXUS через Telegram");
+  const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData,...(options.headers||{})}});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")};
+  if(!response.ok)throw Error(data.detail||"HTTP "+response.status);return data;
+};
+async function loadCalendar(){
+  const first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
+  const last=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);
+  try{
+    const data=await calendarRequest("/api/calendar/events?start="+localDate(first)+"T00:00&end="+localDate(last)+"T00:00");
+    calendarEvents=data.events||[];renderCalendar();
+  }catch(error){toast("Календарь: "+error.message)}
+}
+function renderCalendar(){
+  const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(calendarMonth);
+  $("calendarMonth").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);
+  const grid=$("calendarGrid");grid.replaceChildren();
+  const firstDay=(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1).getDay()+6)%7;
+  const count=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
+  const today=localDate(new Date()),selected=localDate(calendarSelected);
+  for(let i=0;i<firstDay;i++){const blank=document.createElement("div");blank.className="calendar-cell calendar-blank";grid.append(blank)}
+  for(let day=1;day<=count;day++){
+    const date=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),day),key=localDate(date);
+    const cell=document.createElement("button");cell.type="button";cell.className="calendar-cell"+(key===today?" is-today":"")+(key===selected?" is-selected":"");
+    const num=document.createElement("span");num.textContent=day;cell.append(num);
+    const countEvents=calendarEvents.filter(event=>event.start_at.slice(0,10)===key).length;
+    if(countEvents){const dots=document.createElement("i");dots.className="calendar-dots";dots.textContent="●".repeat(Math.min(countEvents,3));cell.append(dots)}
+    cell.onclick=()=>{calendarSelected=date;renderCalendar()};
+    grid.append(cell);
+  }
+  renderCalendarDay();
+}
+function renderCalendarDay(){
+  const key=localDate(calendarSelected);
+  $("calendarSelectedDate").textContent=new Intl.DateTimeFormat("ru-RU",{weekday:"long",day:"numeric",month:"long"}).format(calendarSelected);
+  const list=$("calendarDayEvents");list.replaceChildren();
+  const events=calendarEvents.filter(event=>event.start_at.slice(0,10)===key).sort((a,b)=>a.start_at.localeCompare(b.start_at));
+  if(!events.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="На этот день событий нет.";list.append(empty)}
+  events.forEach(event=>{
+    const row=document.createElement("button");row.type="button";row.className="calendar-event";
+    const time=document.createElement("time");time.textContent=event.start_at.slice(11,16);
+    const info=document.createElement("span");const title=document.createElement("b");title.textContent=event.title;
+    const desc=document.createElement("small");desc.textContent=event.description||"";info.append(title,desc);
+    row.append(time,info);row.onclick=()=>openCalendarForm(event);list.append(row);
+  });
+}
+function openCalendarForm(event=null){
+  editingCalendarEvent=event;
+  $("calendarEventForm").hidden=false;$("calendarFormTitle").textContent=event?"Изменить событие":"Новое событие";
+  $("calendarEventTitle").value=event?.title||"";$("calendarEventDate").value=event?.start_at.slice(0,10)||localDate(calendarSelected);
+  $("calendarEventTime").value=event?.start_at.slice(11,16)||"12:00";$("calendarEventEnd").value=event?.end_at?.slice(11,16)||"";
+  $("calendarEventDescription").value=event?.description||"";$("calendarDelete").hidden=!event;
+  $("calendarEventTitle").focus();
+}
+function closeCalendarForm(){$("calendarEventForm").hidden=true;editingCalendarEvent=null}
+$("calendarPrev").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);loadCalendar()};
+$("calendarNext").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);loadCalendar()};
+$("calendarToday").onclick=()=>{calendarMonth=new Date();calendarMonth.setDate(1);calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);loadCalendar()};
+$("calendarAdd").onclick=()=>openCalendarForm();
+$("calendarCancel").onclick=closeCalendarForm;
+$("calendarEventForm").onsubmit=async event=>{
+  event.preventDefault();
+  const wasEditing=!!editingCalendarEvent;
+  const payload={title:$("calendarEventTitle").value.trim(),description:$("calendarEventDescription").value.trim(),start_at:$("calendarEventDate").value+"T"+$("calendarEventTime").value,end_at:$("calendarEventEnd").value?$("calendarEventDate").value+"T"+$("calendarEventEnd").value:null};
+  try{
+    if(editingCalendarEvent)await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"PATCH",body:JSON.stringify(payload)});
+    else await calendarRequest("/api/calendar/events",{method:"POST",body:JSON.stringify(payload)});
+    calendarSelected=new Date($("calendarEventDate").value+"T00:00:00");calendarMonth=new Date(calendarSelected.getFullYear(),calendarSelected.getMonth(),1);
+    closeCalendarForm();await loadCalendar();toast(wasEditing?"Событие обновлено":"Событие добавлено");
+  }catch(error){toast("Не удалось сохранить: "+error.message)}
+};
+$("calendarDelete").onclick=async()=>{
+  if(!editingCalendarEvent)return;
+  try{await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"DELETE"});closeCalendarForm();await loadCalendar();toast("Событие удалено")}
+  catch(error){toast("Не удалось удалить: "+error.message)}
+};
