@@ -18,7 +18,7 @@ API_KEY = os.getenv("CODEX_API_KEY", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
 REPO_URL = os.getenv("CODEX_REPO_URL", "https://github.com/kirril2616-creator/NEXUS.git")
 BASE_BRANCH = os.getenv("CODEX_BASE_BRANCH", "codex-agent-integration")
-DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/tmp/nexus-codex"))
+DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/data/nexus-codex"))
 WORKSPACES = DATA_DIR / "workspaces"
 MAX_SECONDS = int(os.getenv("CODEX_TIMEOUT_SECONDS", "600"))
 MAX_PATCH_BYTES = 5_000_000
@@ -232,6 +232,7 @@ async def run_codex(
                 "HOME": str(DATA_DIR / "home" / user_key),
                 "CODEX_HOME": str(DATA_DIR / "codex-home" / user_key),
                 "OPENAI_API_KEY": API_KEY,
+                "CODEX_API_KEY": API_KEY,
                 "LANG": "C.UTF-8",
                 "TERM": "dumb",
             }
