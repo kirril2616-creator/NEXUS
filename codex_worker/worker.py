@@ -126,20 +126,73 @@ async def ensure_workspace(user_id: int, path: Path) -> None:
             raise HTTPException(status_code=500, detail="Workspace git status failed")
 
 
-def extract_agent_text(raw: str) -> str:
+def extract_agent_text(raw: str, saved_message: str = "", stderr: str = "") -> str:
+    # --output-last-message is the authoritative final response. JSONL parsing is
+    # retained as a fallback for CLI versions that do not write that file.
+    if saved_message.strip():
+        return saved_message.strip()[-12000:]
+
     messages: list[str] = []
+    diagnostics: list[str] = []
+    parsed_events = 0
+
     for line in raw.splitlines():
         try:
             event = json.loads(line)
         except json.JSONDecodeError:
             continue
-        if event.get("type") == "item.completed":
+        if not isinstance(event, dict):
+            continue
+        parsed_events += 1
+        event_type = event.get("type", "")
+
+        if event_type in ("item.completed", "item.updated", "item.started"):
             item = event.get("item") or {}
-            if item.get("type") == "agent_message" and item.get("text"):
-                messages.append(str(item["text"]))
+            if not isinstance(item, dict):
+                continue
+            item_type = item.get("type") or item.get("item_type")
+            if item_type in ("agent_message", "assistant_message"):
+                value = item.get("text") or item.get("content")
+                if isinstance(value, str) and value.strip():
+                    messages.append(value.strip())
+                elif isinstance(value, list):
+                    parts = [
+                        str(part.get("text", ""))
+                        for part in value
+                        if isinstance(part, dict) and part.get("text")
+                    ]
+                    if parts:
+                        messages.append("\n".join(parts))
+            elif item_type == "error":
+                message = item.get("message") or item.get("text")
+                if message:
+                    diagnostics.append(str(message))
+        elif event_type in ("agent_message", "assistant_message"):
+            value = event.get("text") or event.get("content")
+            if isinstance(value, str) and value.strip():
+                messages.append(value.strip())
+        elif event_type in ("turn.failed", "error"):
+            error = event.get("error") or event.get("message") or event.get("content")
+            if isinstance(error, dict):
+                error = error.get("message") or error.get("code")
+            if error:
+                diagnostics.append(str(error))
+
     if messages:
         return "\n\n".join(messages)[-12000:]
-    return raw[-12000:].strip() or "Codex завершил запуск, но не вернул текстовый ответ."
+
+    # Some CLI builds may emit a plain-text final response instead of JSONL.
+    plain_lines = [
+        line.strip() for line in raw.splitlines()
+        if line.strip() and not line.lstrip().startswith("{")
+    ]
+    if plain_lines and parsed_events == 0:
+        return "\n".join(plain_lines)[-12000:]
+
+    detail = "\n".join(diagnostics).strip() or stderr.strip()
+    if detail:
+        return ("Codex не вернул текстовый ответ. Диагностика:\n" + detail)[-12000:]
+    return "Codex завершил запуск, но финальный ответ не найден в выводе CLI."
 
 
 @app.get("/health")
@@ -190,9 +243,14 @@ async def run_codex(
                 "push, change branches, or access files outside this repository.\n\n"
                 "USER TASK:\n" + data.prompt.strip()
             )
+            response_path = DATA_DIR / "responses" / f"{user_key}.txt"
+            response_path.parent.mkdir(parents=True, exist_ok=True)
+            if response_path.exists():
+                response_path.unlink()
+
             command = [
-                "codex", "exec", "--json", "--sandbox", "workspace-write",
-                safe_prompt,
+                "codex", "exec", "--json", "--output-last-message", str(response_path),
+                "--sandbox", "workspace-write", safe_prompt,
             ]
             try:
                 code, stdout, stderr = await run_command(
@@ -203,6 +261,16 @@ async def run_codex(
             except Exception:
                 log.exception("Codex execution failed")
                 raise HTTPException(status_code=502, detail="Codex execution failed")
+
+            saved_message = ""
+            try:
+                if response_path.exists():
+                    saved_message = response_path.read_text(encoding="utf-8", errors="replace")
+            finally:
+                response_path.unlink(missing_ok=True)
+
+            if code != 0:
+                log.error("Codex CLI exited with code %s; stderr: %s", code, stderr[-3000:])
 
             # Intent-to-add includes new files in the patch without staging their contents.
             await run_command(["git", "add", "-N", "--", "."], cwd=workspace, timeout=30)
@@ -230,7 +298,7 @@ async def run_codex(
             )
             return {
                 "ok": code == 0,
-                "reply": extract_agent_text(stdout),
+                "reply": extract_agent_text(stdout, saved_message, stderr),
                 "exit_code": code,
                 "changed_files": status.strip()[:12000],
                 "diff_stat": diff_stat.strip()[:4000],
