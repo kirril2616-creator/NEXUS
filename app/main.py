@@ -218,8 +218,8 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Mistral API key is not configured")
     if data.provider == "gemini" and not settings.gemini_api_key:
         raise HTTPException(status_code=503, detail="Gemini API key is not configured")
-    previous = await database.get_history(user["id"], limit=20, provider=data.provider)
-    conversation_history = previous + [{"role": "user", "text": stored_message[:8000]}]
+    previous = await database.get_history(user["id"], limit=12, provider=data.provider)
+    conversation_history = previous[-12:] + [{"role": "user", "text": stored_message[:6000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
         for item in conversation_history
@@ -227,7 +227,9 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     try:
         if data.provider == "gemini" and not images:
             local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
-            calendar_context = await database.list_calendar_events(user["id"], start_at=parse_local_datetime(local_now), limit=80)
+            calendar_start = parse_local_datetime(local_now)
+            calendar_end = calendar_start.replace(day=calendar_start.day) + __import__("datetime").timedelta(days=21)
+            calendar_context = await database.list_calendar_events(user["id"], start_at=calendar_start, end_at=calendar_end, limit=20)
             model_response, calls = await asyncio.to_thread(calendar_model_request, conversation, local_now, calendar_context)
             if calls:
                 results = []
