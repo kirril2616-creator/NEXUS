@@ -137,6 +137,7 @@ class ImageAttachment(BaseModel):
     data: str = Field(min_length=1, max_length=7_000_000)
 
 class ChatRequest(BaseModel):
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral)$")
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
 
@@ -169,17 +170,21 @@ def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
     return decoded
 
 @app.get("/api/assistant/history")
-async def assistant_history(user: dict = Depends(current_user)):
+async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
+    if provider not in {"gemini", "mistral"}:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    messages = await database.get_history(user["id"], limit=100)
+    messages = await database.get_history(user["id"], limit=100, provider=provider)
     return {"messages": messages}
 
 @app.delete("/api/assistant/history")
-async def clear_assistant_history(user: dict = Depends(current_user)):
+async def clear_assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
+    if provider not in {"gemini", "mistral"}:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    await database.clear_history(user["id"])
+    await database.clear_history(user["id"], provider=provider)
     return {"ok": True}
 
 @app.post("/api/assistant/chat")
@@ -192,7 +197,11 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     stored_message = data.message.strip() or "Проанализируй прикреплённое изображение."
     if images:
         stored_message += f" [Прикреплено изображений: {len(images)}]"
-    previous = await database.get_history(user["id"], limit=20)
+    if data.provider == "mistral" and not settings.mistral_api_key:
+        raise HTTPException(status_code=503, detail="Mistral API key is not configured")
+    if data.provider == "gemini" and not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured")
+    previous = await database.get_history(user["id"], limit=20, provider=data.provider)
     conversation_history = previous + [{"role": "user", "text": stored_message[:8000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
@@ -203,16 +212,17 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             ask_nexus,
             conversation,
             {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+            provider=data.provider,
             images=images,
         )
-        await database.save_exchange(user["id"], stored_message[:8000], answer)
+        await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    return {"reply": answer, "provider": "gemini"}
+    return {"reply": answer, "provider": data.provider}
 
 @app.post("/api/codex/run")
 async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
