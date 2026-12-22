@@ -106,9 +106,6 @@ async def restore_saved_patch(user_id: int, path: Path) -> None:
         "SELECT patch FROM nexus_codex_workspaces WHERE telegram_user_id = $1", user_id
     )
     if patch:
-        code, _, err = await run_command(
-            ["git", "apply", "--binary", "--whitespace=nowarn", "-"], path
-        ) if False else (0, "", "")
         proc = await asyncio.create_subprocess_exec(
             "git", "apply", "--binary", "--whitespace=nowarn", "-",
             cwd=str(path), stdin=asyncio.subprocess.PIPE,
