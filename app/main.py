@@ -2,6 +2,7 @@ import asyncio
 import hashlib
 import logging
 import os
+import httpx
 from contextlib import asynccontextmanager
 
 from aiogram import Bot, Dispatcher, F
@@ -132,6 +133,9 @@ app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
 
+class CodexRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=10000)
+
 @app.get("/api/assistant/history")
 async def assistant_history(user: dict = Depends(current_user)):
     if not database.ready():
@@ -173,9 +177,40 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         ) from exc
     return {"reply": answer, "provider": "gemini"}
 
+@app.post("/api/codex/run")
+async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    url = settings.codex_worker_url.rstrip("/") + "/run"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
+            response = await client.post(
+                url,
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
+                json={"telegram_user_id": int(user["id"]), "prompt": data.prompt.strip()},
+            )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Codex Worker timed out") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex Worker connection failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+    if response.status_code >= 400:
+        logger.error("Codex Worker returned HTTP %s", response.status_code)
+        raise HTTPException(status_code=response.status_code, detail="Codex Worker request failed")
+    try:
+        result = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Codex Worker returned invalid JSON") from exc
+    return result
+
 @app.get("/health")
 async def health():
-    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token)}
+    return {
+        "status": "online",
+        "service": "NEXUS AI",
+        "bot_configured": bool(settings.telegram_bot_token),
+        "codex_worker_configured": bool(settings.codex_worker_url and settings.codex_worker_token),
+    }
 
 @app.post("/telegram/webhook")
 async def telegram_webhook(
