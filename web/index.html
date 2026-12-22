@@ -17,25 +17,45 @@
 </header>
 <main>
 <section class="view active" id="view-home">
-<div class="dashboard-intro"><div><div class="eyebrow"><span class="eyebrow-line"></span> YOUR PERSONAL WORKSPACE</div><h1>Привет.<br><em>Что создаём?</em></h1><p>Твоя точка входа в идеи, знания и возможности AI.</p></div>
-<div class="hero-orbit" aria-hidden="true"><div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit-core">N</div><i class="orbit-node node-a"></i><i class="orbit-node node-b"></i><i class="orbit-node node-c"></i></div></div>
-<button class="main-launch" data-go="assistant"><span class="launch-icon">✳</span><span><small>НАЧАТЬ РАБОТУ</small><b>Открыть AI-ассистента</b></span><span class="launch-arrow">↗</span></button>
-<div class="section-heading"><div><span class="section-kicker">YOUR SPACE</span><h2>Рабочая область</h2></div><span class="section-index">01 / 03</span></div>
-<div class="workspace-grid">
-<button class="workspace-card" type="button" onclick="window.location.href='/snake.html'"><span class="card-top"><span class="card-icon">🐍</span><span class="card-arrow">↗</span></span><span class="card-title">Змейка</span><span class="card-description">Небольшая пауза от дел</span><span class="card-meta">NEXUS ARCADE</span></button>
-
-<button class="workspace-card assistant-card" data-go="assistant"><span class="card-top"><span class="card-icon">✳</span><span class="card-arrow">↗</span></span><span class="card-title">AI Ассистент</span><span class="card-description">Диалог, идеи и анализ с AI</span><span class="card-meta"><i></i> GEMINI · CODING AGENT</span><span class="card-glow"></span></button>
-<button class="workspace-card image-card" data-go="image-studio"><span class="card-top"><span class="card-icon">▧</span><span class="card-arrow">↗</span></span><span class="card-title">Image Studio</span><span class="card-description">Создание изображений с AI</span><span class="card-meta">POLLINATIONS AI</span></button>
-<button class="workspace-card calendar-card" data-go="calendar"><span class="card-top"><span class="card-icon">▦</span><span class="card-arrow">↗</span></span><span class="card-title">Календарь</span><span class="card-description">События и расписание</span><span class="card-meta">NEXUS CALENDAR</span></button>
+<div class="home-heading">
+  <div class="home-greeting"><span class="eyebrow-line"></span><span id="homeGreeting">ТВОЁ ПРОСТРАНСТВО</span></div>
+  <h1>Привет, <em id="homeName">друг</em>.</h1>
+  <p>Что будем делать сегодня?</p>
 </div>
-<div class="bottom-line"><span>NEXUS CORE</span><span>BUILT FOR WHAT'S NEXT <b>●</b></span></div><div class="creator-credit">POWERED BY <b>OPENAI</b><span>×</span><b>КИРЮХА</b></div>
+<button class="home-ask" data-go="assistant" type="button"><span class="home-ask-icon">✳</span><span><b>Спросить NEXUS</b><small>Идеи, вопросы, задачи и код</small></span><span class="home-ask-arrow">↗</span></button>
+<div class="home-section-head"><b>ТВОИ ИНСТРУМЕНТЫ</b><span>БЫСТРЫЙ ДОСТУП</span></div>
+<div class="home-tools">
+  <button class="home-tool" data-go="calendar" type="button"><span class="home-tool-icon">▦</span><span><b>Календарь</b><small>События и планы</small></span><span>↗</span></button>
+  <button class="home-tool" data-go="image-studio" type="button"><span class="home-tool-icon">▧</span><span><b>Image Studio</b><small>Создание изображений</small></span><span>↗</span></button>
+  <button class="home-tool" type="button" onclick="window.location.href='/snake.html'"><span class="home-tool-icon">⌁</span><span><b>Змейка</b><small>Небольшая пауза</small></span><span>↗</span></button>
+</div>
+<div class="home-recent">
+  <div class="home-section-head"><b>РАБОТА С AI</b><span>ТВОИ МОДЕЛИ</span></div>
+  <button class="home-recent-row" data-go="assistant" type="button"><span class="recent-avatar">N</span><span><b>AI Ассистент</b><small>Gemini · Mistral · Coding Agent</small></span><span class="recent-chevron">↗</span></button>
+</div>
+<div class="home-footer"><span>NEXUS CORE</span><span>BUILT FOR WHAT'S NEXT <b>●</b></span></div>
 </section>
 <section class="view chat-view" id="view-assistant">
-<div class="chat-header"><button id="chatBack" class="back-button" aria-label="Назад">‹</button><div class="chat-title"><span class="chat-title-kicker">NEXUS / WORKSPACE</span><b>AI Ассистент</b><small>Твой интеллектуальный инструмент</small></div><button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button><button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button></div>
-<div class="provider-bar" role="group" aria-label="AI-провайдер"><button class="provider-option active" type="button" data-provider="gemini"><i></i>Gemini</button><button class="provider-option" type="button" data-provider="mistral"><i></i>Mistral</button><button class="provider-option" type="button" data-provider="codex"><i></i>Coding Agent</button></div>
-<div class="model-row"><span id="modelLabel" class="model-pill"><i></i> GEMINI · FLASH LITE</span><span id="modelStatus" class="model-status">● ONLINE</span></div>
+<div class="chat-header">
+  <button id="chatBack" class="back-button" aria-label="Назад">‹</button>
+  <div class="chat-title"><b>AI Ассистент</b><small>NEXUS · личный диалог</small></div>
+  <div class="chat-header-actions">
+    <button id="modelPickerButton" class="model-picker-button" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-picker-dot"></span><span id="modelLabel">Gemini Flash</span><span class="model-picker-chevron">⌄</span></button>
+    <button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button>
+    <button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button>
+  </div>
+</div>
+<div id="modelPickerBackdrop" class="model-picker-backdrop" hidden></div>
+<div id="modelPickerMenu" class="model-picker-menu" role="dialog" aria-label="Выбор модели" hidden>
+  <div class="model-picker-heading"><span>ВЫБОР МОДЕЛИ</span><button id="modelPickerClose" type="button" aria-label="Закрыть">×</button></div>
+  <button class="model-choice active" type="button" data-provider="gemini"><span class="model-choice-icon">✳</span><span><b>Gemini Flash</b><small>Универсальный AI-помощник</small></span><i>✓</i></button>
+  <button class="model-choice" type="button" data-provider="mistral"><span class="model-choice-icon">M</span><span><b>Mistral Small</b><small>Альтернативный текстовый помощник</small></span><i>✓</i></button>
+  <button class="model-choice" type="button" data-provider="codex"><span class="model-choice-icon">⌘</span><span><b>Coding Agent</b><small>Работа с кодом и файлами проекта</small></span><i>✓</i></button>
+  <div class="model-picker-foot">История диалогов у каждой модели отдельная</div>
+</div>
+<div class="model-status-line"><span id="modelStatus">● ONLINE</span><span>Ответы сохраняются автоматически</span></div>
 <div id="chatMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark">N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p></div></div>
-<div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button><button class="suggestion">Составь план</button></div><div id="imagePreview" class="image-preview" aria-live="polite"></div><form id="chatForm" class="chat-compose"><button id="attachImage" class="attach-button" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><input id="chatInput" autocomplete="off" placeholder="Спроси о чём угодно..." maxlength="8000"><button id="sendMessage" type="submit" aria-label="Отправить">↑</button></form><div class="chat-disclaimer">JPG, PNG или WebP · до 3 фото · Ответы ИИ могут содержать ошибки</div></div>
+<div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button><button class="suggestion">Составь план</button></div><div id="imagePreview" class="image-preview" aria-live="polite"></div><form id="chatForm" class="chat-compose"><button id="attachImage" class="attach-button" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><input id="chatInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Напиши сообщение..." maxlength="8000"><button id="sendMessage" type="submit" aria-label="Отправить">↑</button></form><div class="chat-disclaimer">JPG, PNG или WebP · до 3 фото · Ответы ИИ могут содержать ошибки</div></div>
 </section>
 <section class="view voice-view" id="view-voice">
 <div class="voice-topbar"><button id="voiceBack" class="back-button" type="button" aria-label="Назад">‹</button><div><span class="chat-title-kicker">NEXUS / LIVE SESSION</span><b>Голосовой диалог</b></div><span id="voiceStatus" class="voice-status">НЕ ПОДКЛЮЧЕНО</span></div>
