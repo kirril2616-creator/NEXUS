@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"))
     gemini_model: str = "gemini-3.5-flash-lite"
+    mistral_api_key: str = ""
+    mistral_model: str = "mistral-small-latest"
     codex_worker_url: str = Field(default="", validation_alias=AliasChoices("CODEX_WORKER_URL", "NEXUS_CODEX_WORKER_URL"))
     codex_worker_token: str = Field(default="", validation_alias=AliasChoices("NEXUS_CODEX_WORKER_TOKEN"))
     allowed_telegram_ids: str = ""
