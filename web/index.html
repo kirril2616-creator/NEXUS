@@ -64,18 +64,19 @@
 <div class="voice-note">Микрофон работает только во время сеанса. Аудио отправляется в Google Gemini; на бесплатном тарифе Google может использовать содержимое для улучшения продуктов. Не произноси пароли и личные данные.</div>
 </section>
 <section class="view content-view image-studio-view" id="view-image-studio">
-<div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> POLLINATIONS / IMAGE LAB</div><h1>Image Studio<span>.</span></h1><p>Превращай описание в изображение.</p></div>
+<div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> MULTI-MODEL / IMAGE LAB</div><h1>Image Studio<span>.</span></h1><p>Превращай описание в изображение.</p></div>
 <form id="imageForm" class="image-studio-form">
 <label class="studio-label" for="imagePrompt">ОПИШИ ИЗОБРАЖЕНИЕ</label>
 <textarea id="imagePrompt" maxlength="2000" placeholder="Например: футуристичный город ночью, минимализм, кинематографичный свет..." required></textarea>
 <div class="studio-controls">
-<label><span>МОДЕЛЬ</span><select id="imageModel"><option value="black-forest-labs/flux.1-schnell">Flux Schnell · быстро</option></select></label>
+<label><span>МОДЕЛЬ</span><select id="imageModel"><option value="black-forest-labs/flux.1-schnell">Flux Schnell · быстро</option><option value="lightcanvasai/z-image-turbo">LightCanvas AI · 10 в день</option></select></label>
 <label><span>ФОРМАТ</span><select id="imageRatio"><option value="1:1">Квадрат · 1:1</option><option value="3:2">Альбом · 3:2</option><option value="2:3">Портрет · 2:3</option><option value="16:9">Широкий · 16:9</option><option value="9:16">Вертикальный · 9:16</option></select></label>
 </div>
+<div id="imageQuota" class="image-quota" hidden aria-live="polite"></div>
 <button id="generateImage" class="generate-image-button" type="submit"><span>✳</span> Создать изображение <b>↗</b></button>
 </form>
 <div id="imageResult" class="image-result"><div class="image-result-empty"><span>▧</span><b>Твоё изображение появится здесь</b><small>Выбери модель, задай описание и запусти генерацию.</small></div></div>
-<div class="studio-footnote">Генерация может расходовать баланс Pollinations. Проверяй бюджет API-ключа.</div>
+<div class="studio-footnote">LightCanvas: 10 стандартных изображений в сутки. Сброс в 00:00 UTC.</div>
 </section>
 <section class="view content-view calendar-view" id="view-calendar">
 <div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Календарь<span>.</span></h1><p>Планы, встречи и важные даты в одном месте.</p></div>
