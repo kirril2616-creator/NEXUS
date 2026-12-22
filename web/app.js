@@ -240,7 +240,10 @@ async function sendMessage(value,images=[],editMeta=null){
       if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
       if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
     }
-  }catch(error){pending.text="Ошибка: "+error.message}
+  }catch(error){
+    if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
+    else pending.text="Ошибка: "+error.message;
+  }
   pending.pending=false;input.disabled=false;send.disabled=false;
   if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;
   drawHistory();input.focus({preventScroll:true});
