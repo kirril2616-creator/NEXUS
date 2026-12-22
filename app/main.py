@@ -7,7 +7,7 @@ from contextlib import asynccontextmanager
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
 from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
@@ -22,7 +22,7 @@ logger = logging.getLogger("nexus")
 settings = get_settings()
 dp = Dispatcher()
 bot: Bot | None = None
-chat_history: dict[int, list[dict[str, str]]] = {}
+chat_history: dict[tuple[int, str], list[dict[str, str]]] = {}
 
 def allowed(message: Message) -> bool:
     return not settings.allowed_ids or (
@@ -123,13 +123,23 @@ async def lifespan(app: FastAPI):
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
 class ChatRequest(BaseModel):
-    message: str
+    message: str = Field(min_length=1, max_length=8000)
+    provider: str = "gemini"
+    model: str | None = None
+
+OPENAI_MODELS = {"gpt-6.3-astra", "gpt-6.1-terra", "gpt-6-luna"}
 
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not data.message.strip():
         raise HTTPException(status_code=400, detail="Message is empty")
-    history = chat_history.setdefault(user["id"], [])
+    if data.provider not in {"gemini", "openai"}:
+        raise HTTPException(status_code=400, detail="Unknown AI provider")
+    if data.provider == "openai" and data.model and data.model not in OPENAI_MODELS:
+        raise HTTPException(status_code=400, detail="Unsupported OpenAI model")
+    if data.provider == "openai" and not settings.openai_api_key:
+        raise HTTPException(status_code=503, detail="OpenAI API key is not configured on the server")
+    history = chat_history.setdefault((user["id"], data.provider), [])
     history.append({"role": "user", "text": data.message[:8000]})
     history[:] = history[-20:]
     conversation = "\n".join(
@@ -141,6 +151,8 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             ask_nexus,
             conversation,
             {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+            provider=data.provider,
+            model=data.model,
         )
     except Exception as exc:
         logger.exception("Mini App Gemini request failed")
@@ -152,7 +164,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         ) from exc
     history.append({"role": "assistant", "text": answer})
     history[:] = history[-20:]
-    return {"reply": answer}
+    return {"reply": answer, "provider": data.provider, "model": data.model}
 
 @app.get("/health")
 async def health():
