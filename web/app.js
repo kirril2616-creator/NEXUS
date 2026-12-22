@@ -216,7 +216,8 @@ async function sendMessage(value,images=[],editMeta=null){
   const message=value.trim();if(!message&&!images.length)return;
   const displayText=message||"Проанализируй прикреплённое изображение.";
   const pending={text:"Думаю…",from:"bot",pending:true};
-  if(editMeta)history.splice(editMeta.index);\n  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
+  if(editMeta)history.splice(editMeta.index);
+  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
   const input=$("chatInput"),send=$("chatForm").querySelector("button");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
@@ -233,7 +234,8 @@ async function sendMessage(value,images=[],editMeta=null){
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");\n    if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
+    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
+    if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
     if(activeProvider==="codex"&&data.changed_files){
       pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
       if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
