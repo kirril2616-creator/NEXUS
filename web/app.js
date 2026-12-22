@@ -5,10 +5,18 @@ tg?.setHeaderColor?.("#000000");
 tg?.setBackgroundColor?.("#000000");
 
 const initData=tg?.initData||"";
+const localDateTime=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
-const history=[];
+let history=[];
+let geminiHistory=[];
+let mistralHistory=[];
+let codexHistory=read("codex_history");
+let activeProvider="gemini";
+let selectedImages=[];
+let voiceSocket=null,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
+let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
@@ -21,9 +29,12 @@ function toast(message){
   window.nexusToastTimer=setTimeout(()=>el.classList.remove("show"),2200);
 }
 function go(view){
+  if(view!=="voice"&&voiceSocket)stopVoice();
   document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
   document.body.classList.toggle("chat-open",view==="assistant");
+  document.body.classList.toggle("voice-open",view==="voice");
+  if(view==="calendar"){renderCalendar();loadCalendar();}
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
   if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
@@ -41,10 +52,12 @@ function plural(n,one,few,many){
   return many;
 }
 function renderStats(){
-  $("taskCountLabel").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
-  $("noteCountLabel").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
-  $("taskCountLabel2").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
-  $("noteCountLabel2").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+  const taskText=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
+  const noteText=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+  if($("taskCountLabel"))$("taskCountLabel").textContent=taskText;
+  if($("noteCountLabel"))$("noteCountLabel").textContent=noteText;
+  if($("taskCountLabel2"))$("taskCountLabel2").textContent=taskText;
+  if($("noteCountLabel2"))$("noteCountLabel2").textContent=noteText;
 }
 function renderTasks(){
   const list=$("taskList");list.replaceChildren();
@@ -83,19 +96,18 @@ $("noteForm").onsubmit=event=>{
   notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";
   save();renderNotes();toast("Заметка сохранена");
 };
-async function loadHistory(){
-  if(!initData)return;
+async function loadHistory(provider=activeProvider){
+  if(!initData||provider==="codex")return;
   try{
-    const response=await fetch("/api/assistant/history",{
+    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(provider),{
       headers:{"X-Telegram-Init-Data":initData}
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length,...(data.messages||[]).map(item=>({
-      text:item.text,from:item.role==="user"?"user":"bot"
-    })));
-    drawHistory();
+    const loaded=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
+    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded;
+    if(activeProvider===provider){history=loaded;drawHistory()}
   }catch(error){
     toast("Не удалось загрузить историю: "+error.message);
   }
@@ -107,53 +119,517 @@ function drawHistory(){
     welcome.innerHTML="<div class='welcome-mark'>N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p>";
     box.append(welcome);return;
   }
-  history.forEach(item=>{
+  history.forEach((item,index)=>{
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
-    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
-    row.append(bubble);box.append(row);
+    const wrap=document.createElement("div");wrap.className="message-wrap";
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");
+    const text=document.createElement("div");text.className="message-text";text.textContent=item.text||"";bubble.append(text);
+    (item.imagePreviews||[]).forEach(src=>{const image=document.createElement("img");image.src=src;image.alt="Прикреплённое изображение";image.className="message-image";bubble.append(image)});
+    wrap.append(bubble);
+    if(!item.pending&&item.text){
+      const actions=document.createElement("div");actions.className="message-actions";
+      const copy=document.createElement("button");copy.type="button";copy.textContent="Копировать";copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(item.text);copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}
+        catch{const area=document.createElement("textarea");area.value=item.text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();try{document.execCommand("copy");copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}catch{toast("Не удалось скопировать текст")}area.remove()}
+      };
+      actions.append(copy);
+      if(item.from==="user"){
+        const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
+        edit.onclick=()=>{
+          const editor=document.createElement("textarea");editor.className="message-editor";editor.value=item.text;
+          const controls=document.createElement("div");controls.className="message-edit-actions";
+          const saveEdit=document.createElement("button");saveEdit.type="button";saveEdit.textContent="Изменить и отправить";
+          saveEdit.onclick=()=>{const value=editor.value.trim();if(!value){toast("Сообщение не может быть пустым");return}const snapshot=history.slice();history.splice(index);sendMessage(value,[],{index,messageId:item.id,snapshot})};
+          const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>drawHistory();
+          controls.append(saveEdit,cancel);bubble.replaceChildren(editor,controls);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);
+        };
+        actions.append(edit);
+      }
+      wrap.append(actions);
+    }
+    row.append(wrap);box.append(row);
   });
   box.scrollTop=box.scrollHeight;
 }
-async function sendMessage(value){
-  const message=value.trim();if(!message)return;
+function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
+function switchProvider(provider){
+  if(!["gemini","mistral","codex"].includes(provider))return;
+  if(activeProvider===provider)return;
+  if(activeProvider==="gemini")geminiHistory=history;
+  else if(activeProvider==="mistral")mistralHistory=history;
+  else{codexHistory=history;persistCodexHistory()}
+  activeProvider=provider;
+  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:codexHistory;
+  if(provider!=="codex"&&!history.length)loadHistory(provider);
+  document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
+  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":provider==="mistral"?"<i></i> MISTRAL · SMALL":"<i></i> GEMINI · CODING AGENT";
+  $("modelStatus").textContent=provider==="codex"?"CODE":"ONLINE";
+  $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
+  $("attachImage").disabled=provider==="mistral";
+  $("attachImage").title=provider==="mistral"?"Вложения пока доступны в Gemini":"Прикрепить фото";
+  document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
+  drawHistory();
+}
+document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>switchProvider(el.dataset.provider)));
+async function prepareImage(file){
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Поддерживаются JPG, PNG и WebP.");
+  if(file.size>12*1024*1024)throw Error("Исходное фото слишком большое (максимум 12 МБ).");
+  const bitmap=await createImageBitmap(file);
+  const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
+  if(!blob)throw Error("Не удалось обработать изображение.");
+  if(blob.size>5*1024*1024)throw Error("Фото после обработки превышает 5 МБ.");
+  const dataUrl=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Не удалось прочитать фото."));reader.readAsDataURL(blob);
+  });
+  return {mime_type:"image/jpeg",data:dataUrl.split(",")[1],preview:dataUrl,name:file.name};
+}
+function renderImagePreview(){
+  const box=$("imagePreview");box.replaceChildren();
+  selectedImages.forEach((item,index)=>{
+    const wrap=document.createElement("div");wrap.className="image-preview-item";
+    const image=document.createElement("img");image.src=item.preview;image.alt=item.name;
+    const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Убрать фото");
+    remove.onclick=()=>{selectedImages.splice(index,1);renderImagePreview()};
+    wrap.append(image,remove);box.append(wrap);
+  });
+  box.classList.toggle("visible",selectedImages.length>0);
+}
+$("attachImage").onclick=()=>$("imageInput").click();
+$("imageInput").onchange=async event=>{
+  const files=Array.from(event.target.files||[]);event.target.value="";
+  if(selectedImages.length+files.length>3){toast("Можно прикрепить не больше 3 фото");return}
+  const button=$("attachImage");button.disabled=true;
+  try{
+    for(const file of files)selectedImages.push(await prepareImage(file));
+    renderImagePreview();
+  }catch(error){toast(error.message)}
+  finally{button.disabled=false}
+};
+async function sendMessage(value,images=[],editMeta=null){
+  const message=value.trim();if(!message&&!images.length)return;
+  const displayText=message||"Проанализируй прикреплённое изображение.";
   const pending={text:"Думаю…",from:"bot",pending:true};
-  history.push({text:message,from:"user"},pending);drawHistory();
+  if(editMeta)history.splice(editMeta.index);
+  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
   const input=$("chatInput"),send=$("chatForm").querySelector("button");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
   try{
-    const response=await fetch("/api/assistant/chat",{
+    const isCodex=activeProvider==="codex";
+    const provider=activeProvider;
+    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
+    const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
+    const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({message})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||"Пустой ответ от Gemini.";
-  }catch(error){pending.text="Ошибка: "+error.message}
-  pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();input.focus({preventScroll:true});
+    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
+    if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
+    if(activeProvider==="codex"&&data.changed_files){
+      pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
+      if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
+      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
+      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
+    }
+  }catch(error){
+    if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
+    else pending.text="Ошибка: "+error.message;
+  }
+  pending.pending=false;input.disabled=false;send.disabled=false;
+  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;
+  drawHistory();input.focus({preventScroll:true});
 }
 $("chatForm").onsubmit=event=>{
-  event.preventDefault();const input=$("chatInput"),value=input.value.trim();if(!value)return;
-  input.value="";sendMessage(value);
+  event.preventDefault();const input=$("chatInput"),value=input.value.trim(),images=selectedImages.slice();if(!value&&!images.length)return;
+  input.value="";selectedImages=[];renderImagePreview();sendMessage(value,images);
 };
 $("clearChat").onclick=async()=>{
+  if(activeProvider==="codex"){
+    history.splice(0,history.length);codexHistory=history;persistCodexHistory();drawHistory();toast("История Codex очищена");return;
+  }
   if(!initData){toast("Открой NEXUS через Telegram");return}
   const button=$("clearChat");button.disabled=true;
   try{
-    const response=await fetch("/api/assistant/history",{
+    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(activeProvider),{
       method:"DELETE",
       headers:{"X-Telegram-Init-Data":initData}
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);drawHistory();toast("История очищена");
+    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
 document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
 renderStats();renderTasks();renderNotes();loadHistory();
+
+let generatedImageUrl=null;
+$("imageForm").onsubmit=async event=>{
+  event.preventDefault();
+  const prompt=$("imagePrompt").value.trim();
+  if(!prompt)return;
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  const button=$("generateImage"),result=$("imageResult");
+  button.disabled=true;
+  button.innerHTML="<span>◌</span> Генерируем... <b>…</b>";
+  result.innerHTML="<div class='image-result-empty'><span>◌</span><b>Создаём изображение</b><small>Это может занять некоторое время. Не закрывай вкладку.</small></div>";
+  try{
+    const response=await fetch("/api/images/generate",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({prompt,model:$("imageModel").value,aspect_ratio:$("imageRatio").value})
+    });
+    if(!response.ok){
+      const raw=await response.text();let data;
+      try{data=JSON.parse(raw)}catch{data={detail:"Сервер вернул ошибку HTTP "+response.status}}
+      throw Error(data.detail||"Ошибка HTTP "+response.status);
+    }
+    const blob=await response.blob();
+    if(!blob.type.startsWith("image/"))throw Error("Сервис вернул файл неизвестного формата.");
+    if(generatedImageUrl)URL.revokeObjectURL(generatedImageUrl);
+    generatedImageUrl=URL.createObjectURL(blob);
+    result.replaceChildren();
+    const image=document.createElement("img");image.src=generatedImageUrl;image.alt=prompt;
+    image.style.aspectRatio=$("imageRatio").value.replace(":"," / ");
+    const actions=document.createElement("div");actions.className="image-result-actions";
+    const send=document.createElement("button");send.type="button";send.textContent="↗ Отправить изображение в Telegram";
+    send.onclick=async()=>{
+      send.disabled=true;send.textContent="Отправляем...";
+      try{
+        const bytes=new Uint8Array(await blob.arrayBuffer());
+        let binary="";
+        const chunk=0x8000;
+        for(let offset=0;offset<bytes.length;offset+=chunk)binary+=String.fromCharCode(...bytes.subarray(offset,offset+chunk));
+        const response=await fetch("/api/images/send-to-chat",{
+          method:"POST",
+          headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+          body:JSON.stringify({mime_type:blob.type||"image/jpeg",data:btoa(binary)})
+        });
+        const raw=await response.text();let data={};
+        try{data=raw?JSON.parse(raw):{}}catch{}
+        if(!response.ok)throw Error(data.detail||"Ошибка отправки HTTP "+response.status);
+        send.textContent="✓ Отправлено в Telegram";
+        toast("Изображение отправлено в чат с ботом");
+      }catch(error){
+        send.disabled=false;send.textContent="↗ Отправить изображение в Telegram";
+        toast("Не удалось отправить: "+error.message);
+      }
+    };
+    actions.append(send);result.append(image,actions);
+    toast("Изображение готово");
+  }catch(error){
+    result.innerHTML="";
+    const message=document.createElement("div");message.className="image-result-error";message.textContent="Не удалось создать изображение: "+error.message;
+    result.append(message);toast(error.message);
+  }finally{
+    button.disabled=false;
+    button.innerHTML="<span>✳</span> Создать изображение <b>↗</b>";
+  }
+};
+
+$("voiceLaunch").onclick=()=>go("voice");
+$("voiceBack").onclick=()=>go("assistant");
+$("voiceStart").onclick=startVoice;
+$("voiceStop").onclick=stopVoice;
+
+function setVoiceStatus(status,hint){
+  $("voiceStatus").textContent=status;
+  $("voiceHint").textContent=hint||"";
+}
+function addVoiceTranscript(role,text){
+  const box=$("voiceTranscript");
+  const empty=box.querySelector(".voice-empty");if(empty)empty.remove();
+  const line=document.createElement("div");line.className="voice-line "+(role==="user"?"voice-line-user":"voice-line-ai");
+  const label=document.createElement("small");label.textContent=role==="user"?"ТЫ":"NEXUS";
+  const body=document.createElement("p");body.textContent=text;
+  line.append(label,body);box.append(line);
+  while(box.children.length>18)box.firstElementChild.remove();
+  box.scrollTop=box.scrollHeight;
+}
+function collectVoiceTranscript(role,text){
+  if(!text)return;
+  const key=role==="user"?"user":"assistant";
+  voiceTranscriptBuffer[key]=(voiceTranscriptBuffer[key]+" "+text).trim();
+}
+function flushVoiceTranscript(){
+  for(const role of ["user","assistant"]){
+    const text=voiceTranscriptBuffer[role].trim();
+    if(text)addVoiceTranscript(role,text);
+    voiceTranscriptBuffer[role]="";
+  }
+}
+function resampleVoice(input,inputRate,outputRate){
+  if(inputRate===outputRate)return input;
+  const ratio=inputRate/outputRate;
+  const length=Math.floor(input.length/ratio);
+  const output=new Float32Array(length);
+  for(let i=0;i<length;i++){
+    const start=Math.floor(i*ratio),end=Math.min(Math.floor((i+1)*ratio),input.length);
+    let sum=0;for(let j=start;j<end;j++)sum+=input[j];
+    output[i]=sum/Math.max(1,end-start);
+  }
+  return output;
+}
+function pcmToBase64(floatSamples){
+  const pcm=new Int16Array(floatSamples.length);
+  for(let i=0;i<floatSamples.length;i++){
+    const sample=Math.max(-1,Math.min(1,floatSamples[i]));
+    pcm[i]=sample<0?sample*32768:sample*32767;
+  }
+  const bytes=new Uint8Array(pcm.buffer);
+  let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+  return btoa(binary);
+}
+function playVoiceAudio(encoded,sampleRate=24000){
+  if(!voiceAudioContext)return;
+  const binary=atob(encoded),bytes=new Uint8Array(binary.length);
+  for(let i=0;i<binary.length;i++)bytes[i]=binary.charCodeAt(i);
+  const usable=bytes.byteLength-(bytes.byteLength%2);
+  const pcm=new Int16Array(bytes.buffer,bytes.byteOffset,usable/2);
+  const samples=new Float32Array(pcm.length);
+  for(let i=0;i<pcm.length;i++)samples[i]=pcm[i]/32768;
+  const buffer=voiceAudioContext.createBuffer(1,samples.length,sampleRate);
+  buffer.copyToChannel(samples,0);
+  const source=voiceAudioContext.createBufferSource();source.buffer=buffer;source.connect(voiceAudioContext.destination);
+  voiceSources.add(source);source.onended=()=>voiceSources.delete(source);
+  const startAt=Math.max(voiceAudioContext.currentTime,voiceNextPlayTime);
+  source.start(startAt);voiceNextPlayTime=startAt+buffer.duration;
+  $("voiceOrb").classList.add("is-speaking");
+}
+function clearVoicePlayback(){
+  for(const source of voiceSources){try{source.stop()}catch{}}
+  voiceSources.clear();voiceNextPlayTime=voiceAudioContext?.currentTime||0;
+  $("voiceOrb").classList.remove("is-speaking");
+}
+async function cleanupVoice(){
+  if(voiceProcessor){voiceProcessor.disconnect();voiceProcessor.onaudioprocess=null;voiceProcessor=null}
+  if(voiceGain){voiceGain.disconnect();voiceGain=null}
+  if(voiceStream){voiceStream.getTracks().forEach(track=>track.stop());voiceStream=null}
+  clearVoicePlayback();
+  if(voiceAudioContext){const ctx=voiceAudioContext;voiceAudioContext=null;try{await ctx.close()}catch{}}
+  $("voiceOrb").classList.remove("is-active","is-speaking");
+  $("voiceStart").disabled=false;$("voiceStop").disabled=true;
+}
+async function stopVoice(){
+  const socket=voiceSocket;voiceSocket=null;
+  if(socket){
+    try{if(socket.readyState===WebSocket.OPEN)socket.send(JSON.stringify({type:"stop"}));socket.close()}catch{}
+  }
+  await cleanupVoice();
+  setVoiceStatus("НЕ ПОДКЛЮЧЕНО","Разговор завершён. Можешь начать новый сеанс.");
+}
+async function startVoice(){
+  if(voiceSocket||$("voiceStart").disabled)return;
+  voiceTranscriptBuffer={user:"",assistant:""};
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  if(!navigator.mediaDevices?.getUserMedia){toast("Браузер не поддерживает доступ к микрофону");return}
+  $("voiceStart").disabled=true;setVoiceStatus("ЗАПУСКАЮ","Запрашиваем доступ к микрофону...");
+  try{
+    voiceStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
+    const AudioContextClass=window.AudioContext||window.webkitAudioContext;
+    voiceAudioContext=new AudioContextClass();
+    await voiceAudioContext.resume();
+    const socketUrl=new URL("/api/voice",window.location.href);
+    socketUrl.protocol=socketUrl.protocol==="https:"?"wss:":"ws:";
+    const socket=new WebSocket(socketUrl.toString());voiceSocket=socket;
+    await new Promise((resolve,reject)=>{
+      socket.onopen=resolve;
+      socket.onerror=()=>reject(Error("Не удалось подключиться к NEXUS Voice"));
+      socket.onclose=event=>{if(event.code!==1000)reject(Error("Соединение закрыто (код "+event.code+")"))};
+    });
+    socket.send(JSON.stringify({type:"auth",init_data:initData}));
+    const source=voiceAudioContext.createMediaStreamSource(voiceStream);
+    voiceProcessor=voiceAudioContext.createScriptProcessor(4096,1,1);
+    voiceGain=voiceAudioContext.createGain();voiceGain.gain.value=0;
+    voiceProcessor.onaudioprocess=event=>{
+      if(!voiceSocket||voiceSocket.readyState!==WebSocket.OPEN)return;
+      const input=event.inputBuffer.getChannelData(0);
+      const resampled=resampleVoice(input,voiceAudioContext.sampleRate,16000);
+      if(resampled.length)voiceSocket.send(JSON.stringify({type:"audio",data:pcmToBase64(resampled)}));
+    };
+    source.connect(voiceProcessor);voiceProcessor.connect(voiceGain);voiceGain.connect(voiceAudioContext.destination);
+    $("voiceOrb").classList.add("is-active");
+    $("voiceStop").disabled=false;
+    socket.onmessage=event=>{
+      let packet;try{packet=JSON.parse(event.data)}catch{return}
+      if(packet.type==="status"){
+        if(packet.status==="connected")setVoiceStatus("СЛУШАЮ","Говори свободно. NEXUS ответит голосом.");
+        else setVoiceStatus("ПОДКЛЮЧАЮСЬ","Устанавливаем связь с Gemini Live...");
+      }else if(packet.type==="transcript"){
+        if(packet.text)collectVoiceTranscript(packet.role,packet.text);
+      }else if(packet.type==="audio"){
+        playVoiceAudio(packet.data,packet.sample_rate||24000);
+      }else if(packet.type==="interrupted"){
+        clearVoicePlayback();$("voiceOrb").classList.add("is-active");
+      }else if(packet.type==="turn_complete"){
+        flushVoiceTranscript();
+        $("voiceOrb").classList.remove("is-speaking");
+        setVoiceStatus("СЛУШАЮ","Можешь продолжать разговор.");
+      }else if(packet.type==="error"){
+        toast(packet.message||"Ошибка голосового режима");
+        setVoiceStatus("ОШИБКА",packet.message||"Не удалось запустить голосовой режим.");
+      }
+    };
+    socket.onclose=()=>{
+      if(voiceSocket===socket){voiceSocket=null;cleanupVoice();setVoiceStatus("СЕАНС ЗАВЕРШЁН","Соединение закрыто. Начни новый разговор.");}
+    };
+    socket.onerror=()=>toast("Проблема с соединением голосового режима");
+    $("voiceTranscript").replaceChildren();
+    voiceTranscriptBuffer={user:"",assistant:""};
+  }catch(error){
+    if(voiceSocket){try{voiceSocket.close()}catch{}voiceSocket=null}
+    await cleanupVoice();
+    setVoiceStatus("НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ",error.message||"Проверь доступ к микрофону и попробуй снова.");
+    toast(error.message||"Не удалось запустить голосовой режим");
+  }
+}
+
+
+
+// NEXUS Calendar
+let calendarMonth=new Date();calendarMonth.setDate(1);
+let calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);
+let calendarEvents=[];let editingCalendarEvent=null;
+const calendarCache=new Map();let calendarLoadSequence=0;let calendarInFlight=new Map();
+const localDate=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
+const calendarRequest=async(url,options={})=>{
+  if(!initData)throw Error("Открой NEXUS через Telegram");
+  const response=await fetch(url,{...options,headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData,...(options.headers||{})}});
+  const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")};
+  if(!response.ok)throw Error(data.detail||"HTTP "+response.status);return data;
+};
+async function loadCalendar(force=false){
+  const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();
+  const key=year+"-"+String(month+1).padStart(2,"0");
+  const sequence=++calendarLoadSequence;
+  const cached=calendarCache.get(key);
+  if(cached){
+    calendarEvents=cached.events;
+    renderCalendar();
+    if(!force&&Date.now()-cached.time<10000){setCalendarStatus("");return}
+  }else{
+    calendarEvents=[];
+    renderCalendar();
+  }
+  if(!initData){setCalendarStatus("Открой NEXUS через Telegram.",false);return}
+  setCalendarStatus("Загружаем события…",false);
+  if(calendarInFlight.has(key)){
+    try{
+      await calendarInFlight.get(key);
+      const latest=calendarCache.get(key);
+      if(latest&&sequence===calendarLoadSequence){calendarEvents=latest.events;renderCalendar();setCalendarStatus("")}
+    }catch(error){
+      if(sequence===calendarLoadSequence)setCalendarStatus("Не удалось загрузить события: "+error.message,true);
+    }
+    return;
+  }
+  const first=new Date(year,month,1),last=new Date(year,month+1,1);
+  const url="/api/calendar/events?start="+encodeURIComponent(localDate(first)+"T00:00")+"&end="+encodeURIComponent(localDate(last)+"T00:00");
+  const request=(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),20000);
+    try{
+      const response=await fetch(url,{headers:{"X-Telegram-Init-Data":initData},signal:controller.signal,cache:"no-store"});
+      const raw=await response.text();
+      let data;
+      try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
+      if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+      if(!Array.isArray(data.events))throw Error("В ответе сервера отсутствует список событий");
+      calendarCache.set(key,{events:data.events,time:Date.now()});
+      if(sequence===calendarLoadSequence){calendarEvents=data.events;renderCalendar();setCalendarStatus("")}
+    }finally{clearTimeout(timer)}
+  })();
+  calendarInFlight.set(key,request);
+  try{await request}catch(error){
+    if(sequence===calendarLoadSequence){
+      const message=error.name==="AbortError"?"Сервер календаря не ответил за 20 секунд.":error.message;
+      setCalendarStatus("Не удалось загрузить календарь: "+message,true);
+    }
+  }finally{
+    if(calendarInFlight.get(key)===request)calendarInFlight.delete(key);
+  }
+}
+function setCalendarStatus(message,retry=false){
+  const status=$("calendarStatus");
+  if(!status)return;
+  status.hidden=!message;
+  status.querySelector("span").textContent=message;
+  status.querySelector("button").hidden=!retry;
+}
+function renderCalendar(){
+  const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(calendarMonth);
+  $("calendarMonth").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);
+  const grid=$("calendarGrid");grid.replaceChildren();
+  const firstDay=(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1).getDay()+6)%7;
+  const count=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
+  const today=localDate(new Date()),selected=localDate(calendarSelected);
+  for(let i=0;i<firstDay;i++){const blank=document.createElement("div");blank.className="calendar-cell calendar-blank";grid.append(blank)}
+  for(let day=1;day<=count;day++){
+    const date=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),day),key=localDate(date);
+    const cell=document.createElement("button");cell.type="button";cell.className="calendar-cell"+(key===today?" is-today":"")+(key===selected?" is-selected":"");
+    const num=document.createElement("span");num.textContent=day;cell.append(num);
+    const countEvents=calendarEvents.filter(event=>event.start_at.slice(0,10)===key).length;
+    if(countEvents){const dots=document.createElement("i");dots.className="calendar-dots";dots.textContent="●".repeat(Math.min(countEvents,3));cell.append(dots)}
+    cell.onclick=()=>{calendarSelected=date;renderCalendar()};
+    grid.append(cell);
+  }
+  renderCalendarDay();
+}
+function renderCalendarDay(){
+  const key=localDate(calendarSelected);
+  $("calendarSelectedDate").textContent=new Intl.DateTimeFormat("ru-RU",{weekday:"long",day:"numeric",month:"long"}).format(calendarSelected);
+  const list=$("calendarDayEvents");list.replaceChildren();
+  const events=calendarEvents.filter(event=>event.start_at.slice(0,10)===key).sort((a,b)=>a.start_at.localeCompare(b.start_at));
+  if(!events.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="На этот день событий нет.";list.append(empty)}
+  events.forEach(event=>{
+    const row=document.createElement("button");row.type="button";row.className="calendar-event";
+    const time=document.createElement("time");time.textContent=event.start_at.slice(11,16);
+    const info=document.createElement("span");const title=document.createElement("b");title.textContent=event.title;
+    const desc=document.createElement("small");desc.textContent=event.description||"";info.append(title,desc);
+    row.append(time,info);row.onclick=()=>openCalendarForm(event);list.append(row);
+  });
+}
+function openCalendarForm(event=null){
+  editingCalendarEvent=event;
+  $("calendarEventForm").hidden=false;$("calendarFormTitle").textContent=event?"Изменить событие":"Новое событие";
+  $("calendarEventTitle").value=event?.title||"";$("calendarEventDate").value=event?.start_at.slice(0,10)||localDate(calendarSelected);
+  $("calendarEventTime").value=event?.start_at.slice(11,16)||"12:00";$("calendarEventEnd").value=event?.end_at?.slice(11,16)||"";
+  $("calendarEventDescription").value=event?.description||"";$("calendarDelete").hidden=!event;
+  $("calendarEventTitle").focus();
+}
+function closeCalendarForm(){$("calendarEventForm").hidden=true;editingCalendarEvent=null}
+$("calendarRetry").onclick=()=>loadCalendar(true);
+$("calendarPrev").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);loadCalendar()};
+$("calendarNext").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);loadCalendar()};
+$("calendarToday").onclick=()=>{calendarMonth=new Date();calendarMonth.setDate(1);calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);loadCalendar()};
+$("calendarAdd").onclick=()=>openCalendarForm();
+$("calendarCancel").onclick=closeCalendarForm;
+$("calendarEventForm").onsubmit=async event=>{
+  event.preventDefault();
+  const wasEditing=!!editingCalendarEvent;
+  const payload={title:$("calendarEventTitle").value.trim(),description:$("calendarEventDescription").value.trim(),start_at:$("calendarEventDate").value+"T"+$("calendarEventTime").value,end_at:$("calendarEventEnd").value?$("calendarEventDate").value+"T"+$("calendarEventEnd").value:null,clear_end:wasEditing&&!$("calendarEventEnd").value};
+  try{
+    if(editingCalendarEvent)await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"PATCH",body:JSON.stringify(payload)});
+    else await calendarRequest("/api/calendar/events",{method:"POST",body:JSON.stringify(payload)});
+    calendarSelected=new Date($("calendarEventDate").value+"T00:00:00");calendarMonth=new Date(calendarSelected.getFullYear(),calendarSelected.getMonth(),1);
+    closeCalendarForm();await loadCalendar(true);toast(wasEditing?"Событие обновлено":"Событие добавлено");
+  }catch(error){toast("Не удалось сохранить: "+error.message)}
+};
+$("calendarDelete").onclick=async()=>{
+  if(!editingCalendarEvent)return;
+  try{await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"DELETE"});closeCalendarForm();await loadCalendar(true);toast("Событие удалено")}
+  catch(error){toast("Не удалось удалить: "+error.message)}
+};

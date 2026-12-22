@@ -12,14 +12,33 @@ async def connect(database_url: str) -> None:
             CREATE TABLE IF NOT EXISTS nexus_chat_messages (
                 id BIGSERIAL PRIMARY KEY,
                 telegram_user_id BIGINT NOT NULL,
+                provider TEXT NOT NULL DEFAULT 'gemini',
                 role TEXT NOT NULL CHECK (role IN ('user', 'assistant')),
                 content TEXT NOT NULL,
                 created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        await conn.execute("ALTER TABLE nexus_chat_messages ADD COLUMN IF NOT EXISTS provider TEXT NOT NULL DEFAULT 'gemini'")
         await conn.execute("""
             CREATE INDEX IF NOT EXISTS idx_nexus_chat_user_created
             ON nexus_chat_messages (telegram_user_id, created_at, id)
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_calendar_events (
+                id BIGSERIAL PRIMARY KEY,
+                telegram_user_id BIGINT NOT NULL,
+                title TEXT NOT NULL,
+                description TEXT NOT NULL DEFAULT '',
+                starts_at TIMESTAMP NOT NULL,
+                ends_at TIMESTAMP,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                CHECK (ends_at IS NULL OR ends_at >= starts_at)
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_nexus_calendar_user_start
+            ON nexus_calendar_events (telegram_user_id, starts_at)
         """)
 
 async def close() -> None:
@@ -31,36 +50,119 @@ async def close() -> None:
 def ready() -> bool:
     return _pool is not None
 
-async def get_history(user_id: int, limit: int = 100) -> list[dict[str, str]]:
+async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") -> list[dict[str, str]]:
     if _pool is None:
         raise RuntimeError("Database is not connected")
     rows = await _pool.fetch("""
-        SELECT role, content FROM (
+        SELECT id, role, content FROM (
             SELECT id, role, content
             FROM nexus_chat_messages
-            WHERE telegram_user_id = $1
+            WHERE telegram_user_id = $1 AND provider = $3
             ORDER BY id DESC
             LIMIT $2
         ) recent
         ORDER BY id ASC
-    """, user_id, limit)
-    return [{"role": row["role"], "text": row["content"]} for row in rows]
+    """, user_id, limit, provider)
+    return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
 
-async def save_exchange(user_id: int, user_text: str, assistant_text: str) -> None:
+async def save_exchange(user_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> None:
     if _pool is None:
         raise RuntimeError("Database is not connected")
     async with _pool.acquire() as conn:
         async with conn.transaction():
             await conn.execute(
-                "INSERT INTO nexus_chat_messages (telegram_user_id, role, content) VALUES ($1, 'user', $2)",
-                user_id, user_text,
+                "INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'user', $3)",
+                user_id, provider, user_text,
             )
             await conn.execute(
-                "INSERT INTO nexus_chat_messages (telegram_user_id, role, content) VALUES ($1, 'assistant', $2)",
-                user_id, assistant_text,
+                "INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'assistant', $3)",
+                user_id, provider, assistant_text,
             )
 
-async def clear_history(user_id: int) -> None:
+async def get_history_before(user_id: int, message_id: int, limit: int = 12, provider: str = "gemini") -> list[dict[str, str]]:
     if _pool is None:
         raise RuntimeError("Database is not connected")
-    await _pool.execute("DELETE FROM nexus_chat_messages WHERE telegram_user_id = $1", user_id)
+    rows = await _pool.fetch("""
+        SELECT id, role, content FROM (
+            SELECT id, role, content FROM nexus_chat_messages
+            WHERE telegram_user_id = $1 AND provider = $3 AND id < $4
+            ORDER BY id DESC LIMIT $2
+        ) recent ORDER BY id ASC
+    """, user_id, limit, provider, message_id)
+    return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
+
+async def replace_exchange(user_id: int, message_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> int:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        async with conn.transaction():
+            exists = await conn.fetchval("""
+                SELECT EXISTS(SELECT 1 FROM nexus_chat_messages
+                WHERE id = $1 AND telegram_user_id = $2 AND provider = $3 AND role = 'user')
+            """, message_id, user_id, provider)
+            if not exists:
+                raise ValueError("Исходное сообщение не найдено. Обнови историю и попробуй снова.")
+            await conn.execute("DELETE FROM nexus_chat_messages WHERE telegram_user_id = $1 AND provider = $2 AND id >= $3", user_id, provider, message_id)
+            row = await conn.fetchrow("""
+                INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content)
+                VALUES ($1, $2, 'user', $3) RETURNING id
+            """, user_id, provider, user_text)
+            await conn.execute("INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'assistant', $3)", user_id, provider, assistant_text)
+            return row["id"]
+
+async def clear_history(user_id: int, provider: str = "gemini") -> None:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    await _pool.execute("DELETE FROM nexus_chat_messages WHERE telegram_user_id = $1 AND provider = $2", user_id, provider)
+
+
+async def list_calendar_events(user_id: int, start_at=None, end_at=None, limit: int = 250) -> list[dict]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT id, title, description, starts_at, ends_at
+        FROM nexus_calendar_events
+        WHERE telegram_user_id = $1
+          AND ($2::timestamp IS NULL OR starts_at >= $2)
+          AND ($3::timestamp IS NULL OR starts_at < $3)
+        ORDER BY starts_at ASC LIMIT $4
+    """, user_id, start_at, end_at, limit)
+    return [_calendar_row(row) for row in rows]
+
+def _calendar_row(row) -> dict:
+    return {
+        "id": row["id"], "title": row["title"], "description": row["description"],
+        "start_at": row["starts_at"].isoformat(timespec="minutes"),
+        "end_at": row["ends_at"].isoformat(timespec="minutes") if row["ends_at"] else None,
+    }
+
+async def create_calendar_event(user_id: int, title: str, start_at, end_at=None, description: str = "") -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        INSERT INTO nexus_calendar_events (telegram_user_id, title, description, starts_at, ends_at)
+        VALUES ($1, $2, $3, $4, $5) RETURNING id, title, description, starts_at, ends_at
+    """, user_id, title, description, start_at, end_at)
+    return _calendar_row(row)
+
+async def update_calendar_event(user_id: int, event_id: int, title=None, start_at=None, end_at=None, description=None, clear_end: bool = False) -> dict | None:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        UPDATE nexus_calendar_events SET
+            title = COALESCE($3, title), description = COALESCE($4, description),
+            starts_at = COALESCE($5, starts_at),
+            ends_at = CASE WHEN $6 THEN NULL ELSE COALESCE($7, ends_at) END,
+            updated_at = NOW()
+        WHERE id = $1 AND telegram_user_id = $2
+        RETURNING id, title, description, starts_at, ends_at
+    """, event_id, user_id, title, description, start_at, clear_end, end_at)
+    return _calendar_row(row) if row else None
+
+async def delete_calendar_event(user_id: int, event_id: int) -> bool:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    result = await _pool.execute(
+        "DELETE FROM nexus_calendar_events WHERE id = $1 AND telegram_user_id = $2", event_id, user_id
+    )
+    return result == "DELETE 1"

@@ -1,21 +1,27 @@
 import asyncio
+import base64
+import binascii
 import hashlib
 import logging
 import os
+import httpx
 from contextlib import asynccontextmanager
 
 from aiogram import Bot, Dispatcher, F
 from aiogram.filters import Command, CommandStart
-from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo
+from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardButton, WebAppInfo, BufferedInputFile
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from fastapi import FastAPI, Header, HTTPException, Request, Depends
+from datetime import datetime, timedelta
+from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
+from google import genai
+from google.genai import types
 
-from .agent import ask_nexus
+from .agent import ask_nexus, SYSTEM_PROMPT, calendar_model_request, calendar_model_finish
 from . import database
 from .config import get_settings
-from .security import current_user
+from .security import current_user, validate_telegram_init_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
@@ -129,53 +135,502 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
+class ImageAttachment(BaseModel):
+    mime_type: str
+    data: str = Field(min_length=1, max_length=7_000_000)
+
 class ChatRequest(BaseModel):
-    message: str = Field(min_length=1, max_length=8000)
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral)$")
+    message: str = Field(default="", max_length=8000)
+    images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
+    local_now: str = Field(default="", max_length=40)
+    edit_message_id: int | None = Field(default=None, gt=0)
+
+class CalendarEventCreate(BaseModel):
+    title: str = Field(min_length=1, max_length=180)
+    description: str = Field(default="", max_length=2000)
+    start_at: str = Field(min_length=16, max_length=25)
+    end_at: str | None = Field(default=None, max_length=25)
+
+class CalendarEventUpdate(BaseModel):
+    title: str | None = Field(default=None, min_length=1, max_length=180)
+    description: str | None = Field(default=None, max_length=2000)
+    start_at: str | None = Field(default=None, max_length=25)
+    end_at: str | None = Field(default=None, max_length=25)
+    clear_end: bool = False
+
+class CodexRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=10000)
+    images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
+
+class ImageGenerationRequest(BaseModel):
+    prompt: str = Field(min_length=1, max_length=2000)
+    model: str = Field(default="black-forest-labs/flux.1-schnell", max_length=120)
+    aspect_ratio: str = Field(default="1:1", pattern=r"^(1:1|3:2|2:3|16:9|9:16)$")
+
+class SendGeneratedImageRequest(BaseModel):
+    mime_type: str = Field(default="image/jpeg", pattern=r"^image/(jpeg|png|webp)$")
+    data: str = Field(min_length=1, max_length=28_000_000)
+
+def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
+    decoded = []
+    allowed_types = {"image/jpeg", "image/png", "image/webp"}
+    for image in images:
+        if image.mime_type not in allowed_types:
+            raise HTTPException(status_code=415, detail="Поддерживаются только JPG, PNG и WebP.")
+        try:
+            raw = base64.b64decode(image.data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Некорректные данные изображения.") from exc
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Размер одного изображения не должен превышать 5 МБ.")
+        decoded.append((image.mime_type, raw))
+    return decoded
 
 @app.get("/api/assistant/history")
-async def assistant_history(user: dict = Depends(current_user)):
+async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
+    if provider not in {"gemini", "mistral"}:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    messages = await database.get_history(user["id"], limit=100)
+    messages = await database.get_history(user["id"], limit=100, provider=provider)
     return {"messages": messages}
 
 @app.delete("/api/assistant/history")
-async def clear_assistant_history(user: dict = Depends(current_user)):
+async def clear_assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
+    if provider not in {"gemini", "mistral"}:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    await database.clear_history(user["id"])
+    await database.clear_history(user["id"], provider=provider)
     return {"ok": True}
 
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
-    if not data.message.strip():
-        raise HTTPException(status_code=400, detail="Message is empty")
+    if not data.message.strip() and not data.images:
+        raise HTTPException(status_code=400, detail="Message or image is required")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    previous = await database.get_history(user["id"], limit=20)
-    conversation_history = previous + [{"role": "user", "text": data.message[:8000]}]
+    images = decode_images(data.images)
+    stored_message = data.message.strip() or "Проанализируй прикреплённое изображение."
+    if images:
+        stored_message += f" [Прикреплено изображений: {len(images)}]"
+    if data.provider == "mistral" and not settings.mistral_api_key:
+        raise HTTPException(status_code=503, detail="Mistral API key is not configured")
+    if data.provider == "gemini" and not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured")
+    if data.edit_message_id is not None:
+        full_history = await database.get_history(user["id"], limit=100, provider=data.provider)
+        if not any(item["id"] == data.edit_message_id and item["role"] == "user" for item in full_history):
+            raise HTTPException(status_code=404, detail="Исходное сообщение не найдено")
+        previous = await database.get_history_before(user["id"], data.edit_message_id, limit=12, provider=data.provider)
+    else:
+        previous = await database.get_history(user["id"], limit=12, provider=data.provider)
+    conversation_history = previous[-12:] + [{"role": "user", "text": stored_message[:6000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
         for item in conversation_history
     )
     try:
-        answer = await asyncio.to_thread(
-            ask_nexus,
-            conversation,
-            {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
-        )
-        await database.save_exchange(user["id"], data.message[:8000], answer)
+        if data.provider == "gemini" and not images:
+            local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
+            calendar_start = parse_local_datetime(local_now)
+            calendar_end = calendar_start + timedelta(days=21)
+            calendar_context = await database.list_calendar_events(user["id"], start_at=calendar_start, end_at=calendar_end, limit=20)
+            model_response, calls = await asyncio.to_thread(calendar_model_request, conversation, local_now, calendar_context)
+            if calls:
+                results = []
+                for call in calls[:5]:
+                    name, args = call["name"], call["args"]
+                    if name == "list_events":
+                        start = parse_local_datetime(args.get("from_date") + "T00:00") if args.get("from_date") else None
+                        end = parse_local_datetime(args.get("to_date") + "T23:59") if args.get("to_date") else None
+                        result = await database.list_calendar_events(user["id"], start, end)
+                    elif name == "create_event":
+                        start_at = parse_local_datetime(args.get("start_at"))
+                        end_at = parse_local_datetime(args.get("end_at"))
+                        if not args.get("title") or not start_at or (end_at and end_at < start_at):
+                            result = {"error": "Некорректные данные события"}
+                        else:
+                            result = await database.create_calendar_event(user["id"], str(args["title"])[:180], start_at, end_at, str(args.get("description", ""))[:2000])
+                    elif name == "update_event":
+                        result = await database.update_calendar_event(
+                            user["id"], int(args.get("event_id", 0)),
+                            title=str(args["title"])[:180] if args.get("title") else None,
+                            description=str(args["description"])[:2000] if "description" in args else None,
+                            start_at=parse_local_datetime(args.get("start_at")),
+                            end_at=parse_local_datetime(args.get("end_at")),
+                            clear_end=bool(args.get("clear_end", False)),
+                        )
+                        if result is None:
+                            result = {"error": "Событие не найдено"}
+                    elif name == "delete_event":
+                        result = {"deleted": await database.delete_calendar_event(user["id"], int(args.get("event_id", 0)))}
+                    else:
+                        result = {"error": "Неизвестная операция"}
+                    results.append({"name": name, "result": result})
+                if len(results) == 1:
+                    operation = results[0]["name"]
+                    result = results[0]["result"]
+                    if operation in {"create_event", "update_event"} and isinstance(result, dict) and result.get("title"):
+                        answer = f"Готово. {'Добавил' if operation == 'create_event' else 'Обновил'} событие «{result['title']}» на {result['start_at'].replace('T', ' ')}."
+                    elif operation == "delete_event":
+                        answer = "Событие удалено." if result.get("deleted") else "Не нашёл такое событие."
+                    elif operation == "list_events" and isinstance(result, list):
+                        if not result:
+                            answer = "В выбранном диапазоне событий нет."
+                        else:
+                            lines = [f"• {item['start_at'].replace('T', ' ')} — {item['title']}" for item in result[:12]]
+                            answer = "Твои события:\n" + "\n".join(lines)
+                    else:
+                        answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
+                else:
+                    answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
+            else:
+                answer = model_response.text or "Не удалось получить ответ от Gemini."
+        else:
+            answer = await asyncio.to_thread(
+                ask_nexus,
+                conversation,
+                {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
+                provider=data.provider,
+                images=images,
+            )
+        if data.edit_message_id is not None:
+            new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
+        else:
+            await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
+            new_message_id = None
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    return {"reply": answer, "provider": "gemini"}
+    return {"reply": answer, "provider": data.provider, "user_message_id": new_message_id}
+
+
+def parse_local_datetime(value: str | None):
+    if value is None:
+        return None
+    try:
+        parsed = datetime.fromisoformat(value)
+    except ValueError as exc:
+        raise HTTPException(status_code=400, detail="Дата должна быть в формате YYYY-MM-DDTHH:MM") from exc
+    if parsed.tzinfo is not None:
+        raise HTTPException(status_code=400, detail="Передавай локальную дату без часового пояса")
+    return parsed
+
+@app.get("/api/calendar/events")
+async def calendar_events(start: str | None = None, end: str | None = None, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    events = await database.list_calendar_events(
+        user["id"], parse_local_datetime(start) if start else None,
+        parse_local_datetime(end) if end else None,
+    )
+    return {"events": events}
+
+@app.post("/api/calendar/events")
+async def calendar_create_event(data: CalendarEventCreate, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    start_at, end_at = parse_local_datetime(data.start_at), parse_local_datetime(data.end_at)
+    if end_at and end_at < start_at:
+        raise HTTPException(status_code=400, detail="Окончание не может быть раньше начала")
+    event = await database.create_calendar_event(user["id"], data.title.strip(), start_at, end_at, data.description.strip())
+    return {"event": event}
+
+@app.patch("/api/calendar/events/{event_id}")
+async def calendar_update_event(event_id: int, data: CalendarEventUpdate, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    values = data.model_dump(exclude_unset=True)
+    start_at = parse_local_datetime(values.pop("start_at", None))
+    end_at = parse_local_datetime(values.pop("end_at", None))
+    clear_end = values.pop("clear_end", False)
+    event = await database.update_calendar_event(
+        user["id"], event_id,
+        title=values.get("title").strip() if values.get("title") else None,
+        description=values.get("description").strip() if values.get("description") is not None else None,
+        start_at=start_at, end_at=end_at, clear_end=clear_end,
+    )
+    if not event:
+        raise HTTPException(status_code=404, detail="Событие не найдено")
+    if event["end_at"] and event["end_at"] < event["start_at"]:
+        raise HTTPException(status_code=400, detail="Окончание не может быть раньше начала")
+    return {"event": event}
+
+@app.delete("/api/calendar/events/{event_id}")
+async def calendar_delete_event(event_id: int, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    if not await database.delete_calendar_event(user["id"], event_id):
+        raise HTTPException(status_code=404, detail="Событие не найдено")
+    return {"ok": True}
+
+@app.post("/api/codex/run")
+async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
+    if not settings.gemini_api_key:
+        raise HTTPException(status_code=503, detail="Gemini API key is not configured")
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    images = decode_images(data.images)
+    url = settings.codex_worker_url.rstrip("/") + "/run"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
+            response = await client.post(
+                url,
+                headers={
+                    "X-Nexus-Worker-Token": settings.codex_worker_token,
+                    "X-Nexus-Gemini-Key": settings.gemini_api_key,
+                },
+                json={
+                    "telegram_user_id": int(user["id"]),
+                    "prompt": data.prompt.strip(),
+                    "model": settings.gemini_model,
+                    "images": [{"mime_type": mime, "data": base64.b64encode(raw).decode("ascii")} for mime, raw in images],
+                },
+            )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Codex Worker timed out") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex Worker connection failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+    if response.status_code >= 400:
+        logger.error("Codex Worker returned HTTP %s", response.status_code)
+        raise HTTPException(status_code=response.status_code, detail="Codex Worker request failed")
+    try:
+        result = response.json()
+    except ValueError as exc:
+        raise HTTPException(status_code=502, detail="Codex Worker returned invalid JSON") from exc
+    return result
+
+@app.post("/api/images/generate")
+async def generate_image(data: ImageGenerationRequest, user: dict = Depends(current_user)):
+    api_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Pollinations API key is not configured on the server")
+    allowed_models = {
+        "black-forest-labs/flux.1-schnell",
+    }
+    if data.model not in allowed_models:
+        raise HTTPException(status_code=400, detail="Unsupported image model")
+    dimensions = {
+        "1:1": (1024, 1024),
+        "3:2": (1152, 768),
+        "2:3": (768, 1152),
+        "16:9": (1280, 720),
+        "9:16": (720, 1280),
+    }
+    width, height = dimensions[data.aspect_ratio]
+    from urllib.parse import quote
+    url = "https://gen.pollinations.ai/image/" + quote(data.prompt.strip(), safe="")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(180.0, connect=15.0), follow_redirects=True) as client:
+            upstream = await client.get(
+                url,
+                params={"model": data.model, "width": width, "height": height, "nologo": "true"},
+                headers={"Authorization": f"Bearer {api_key}", "Accept": "image/*"},
+            )
+        if upstream.status_code >= 400:
+            # Preserve the provider's diagnostic message without logging request headers or API credentials.
+            try:
+                provider_error = upstream.text[:1200]
+            except Exception:
+                provider_error = "Текст ошибки недоступен"
+            logger.warning(
+                "Pollinations image request failed: HTTP %s; response: %s",
+                upstream.status_code,
+                provider_error,
+            )
+            raise HTTPException(
+                status_code=502,
+                detail=f"Pollinations HTTP {upstream.status_code}: {provider_error}",
+            )
+        content_type = upstream.headers.get("content-type", "image/jpeg").split(";")[0]
+        if not content_type.startswith("image/"):
+            raise HTTPException(status_code=502, detail="Pollinations вернул не изображение")
+        if len(upstream.content) > 20 * 1024 * 1024:
+            raise HTTPException(status_code=502, detail="Изображение превышает допустимый размер")
+        return Response(content=upstream.content, media_type=content_type, headers={"Cache-Control": "no-store"})
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Генерация изображения заняла слишком много времени") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Pollinations connection failed")
+        raise HTTPException(status_code=502, detail="Не удалось подключиться к Pollinations") from exc
+
+
+async def delete_telegram_message_later(chat_id: int, message_id: int) -> None:
+    await asyncio.sleep(30)
+    if not bot:
+        return
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        logger.info("Temporary Image Studio message deleted: chat=%s message=%s", chat_id, message_id)
+    except Exception:
+        logger.exception("Could not delete temporary Image Studio message: chat=%s message=%s", chat_id, message_id)
+
+
+@app.post("/api/images/send-to-chat")
+async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Depends(current_user)):
+    if not bot:
+        raise HTTPException(status_code=503, detail="Telegram bot is not configured")
+    try:
+        raw = base64.b64decode(data.data, validate=True)
+    except (binascii.Error, ValueError) as exc:
+        raise HTTPException(status_code=400, detail="Некорректные данные изображения") from exc
+    if not raw or len(raw) > 20 * 1024 * 1024:
+        raise HTTPException(status_code=413, detail="Размер изображения превышает 20 МБ")
+    extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[data.mime_type]
+    chat_id = int(user["id"])
+    try:
+        sent_message = await bot.send_document(
+            chat_id=chat_id,
+            document=BufferedInputFile(raw, filename=f"nexus-image.{extension}"),
+            caption="✦ Изображение из NEXUS Image Studio\n⌛ Сообщение удалится через 30 секунд.",
+        )
+        asyncio.create_task(delete_telegram_message_later(chat_id, sent_message.message_id))
+    except Exception as exc:
+        logger.exception("Failed to send generated image to Telegram chat")
+        raise HTTPException(
+            status_code=502,
+            detail="Не удалось отправить файл в Telegram. Открой чат с ботом и нажми Start, затем попробуй снова.",
+        ) from exc
+    return {"ok": True, "auto_delete_seconds": 30}
+
+
+@app.websocket("/api/voice")
+async def voice_websocket(websocket: WebSocket):
+    await websocket.accept()
+    if not settings.gemini_api_key:
+        await websocket.send_json({"type": "error", "message": "Gemini API key is not configured"})
+        await websocket.close(code=1011)
+        return
+
+    try:
+        auth_packet = await asyncio.wait_for(websocket.receive_json(), timeout=10)
+        init_data = str(auth_packet.get("init_data", ""))
+        payload = validate_telegram_init_data(init_data)
+        user = payload.get("user") or {}
+        user_id = int(user.get("id", 0))
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Telegram user ID missing")
+        if settings.allowed_ids and user_id not in settings.allowed_ids:
+            raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
+    except Exception as exc:
+        message = exc.detail if isinstance(exc, HTTPException) else "Voice authentication failed"
+        try:
+            await websocket.send_json({"type": "error", "message": message})
+            await websocket.close(code=1008)
+        except Exception:
+            pass
+        return
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    config = types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        system_instruction=types.Content(
+            parts=[types.Part(text=SYSTEM_PROMPT + "\nГовори по-русски, если собеседник не попросил другой язык. Отвечай естественно, короткими фразами, как в живом разговоре. Не озвучивай техническую разметку.")],
+        ),
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+    )
+
+    try:
+        await websocket.send_json({"type": "status", "status": "connecting"})
+        async with client.aio.live.connect(model="gemini-3.8-live", config=config) as session:
+            await websocket.send_json({"type": "status", "status": "connected"})
+            await session.send_realtime_input(text="Начни голосовой разговор на русском языке. Коротко поприветствуй собеседника и предложи начать.")
+
+            async def browser_to_gemini():
+                while True:
+                    packet = await websocket.receive_json()
+                    packet_type = packet.get("type")
+                    if packet_type == "stop":
+                        return
+                    if packet_type == "text":
+                        text_value = str(packet.get("text", ""))[:2000]
+                        if text_value:
+                            await session.send_realtime_input(text=text_value)
+                    elif packet_type == "audio":
+                        encoded = packet.get("data", "")
+                        if not isinstance(encoded, str) or len(encoded) > 180000:
+                            continue
+                        try:
+                            audio_bytes = base64.b64decode(encoded, validate=True)
+                        except (binascii.Error, ValueError):
+                            continue
+                        if audio_bytes:
+                            await session.send_realtime_input(
+                                audio=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
+                            )
+
+            async def gemini_to_browser():
+                # google-genai's session.receive() yields one turn and then ends.
+                # Re-enter it after every turn_complete to keep the Live session open.
+                while True:
+                    async for response in session.receive():
+                        content = getattr(response, "server_content", None)
+                        if not content:
+                            continue
+                        input_transcription = getattr(content, "input_transcription", None)
+                        if input_transcription and getattr(input_transcription, "text", ""):
+                            await websocket.send_json({"type": "transcript", "role": "user", "text": input_transcription.text})
+                        output_transcription = getattr(content, "output_transcription", None)
+                        if output_transcription and getattr(output_transcription, "text", ""):
+                            await websocket.send_json({"type": "transcript", "role": "assistant", "text": output_transcription.text})
+                        model_turn = getattr(content, "model_turn", None)
+                        if model_turn:
+                            for part in (getattr(model_turn, "parts", None) or []):
+                                inline_data = getattr(part, "inline_data", None)
+                                if inline_data and getattr(inline_data, "data", None):
+                                    raw_audio = inline_data.data
+                                    if isinstance(raw_audio, str):
+                                        encoded_audio = raw_audio
+                                    else:
+                                        encoded_audio = base64.b64encode(raw_audio).decode("ascii")
+                                    await websocket.send_json({"type": "audio", "data": encoded_audio, "sample_rate": 24000})
+                        if getattr(content, "interrupted", False):
+                            await websocket.send_json({"type": "interrupted"})
+                        if getattr(content, "turn_complete", False):
+                            await websocket.send_json({"type": "turn_complete"})
+
+            incoming = asyncio.create_task(browser_to_gemini())
+            outgoing = asyncio.create_task(gemini_to_browser())
+            done, pending = await asyncio.wait(
+                {incoming, outgoing},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                error = task.exception()
+                if error and not isinstance(error, WebSocketDisconnect):
+                    raise error
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        logger.exception("Gemini Live voice session failed for user %s", user_id)
+        try:
+            await websocket.send_json({"type": "error", "message": f"Не удалось запустить голосовой режим: {str(exc)[:300]}"})
+        except Exception:
+            pass
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
 @app.get("/health")
 async def health():
-    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token)}
+    return {
+        "status": "online",
+        "service": "NEXUS AI",
+        "bot_configured": bool(settings.telegram_bot_token),
+        "codex_worker_configured": bool(settings.codex_worker_url and settings.codex_worker_token),
+    }
 
 @app.post("/telegram/webhook")
 async def telegram_webhook(
