@@ -306,6 +306,17 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
         raise HTTPException(status_code=502, detail="Не удалось подключиться к Pollinations") from exc
 
 
+async def delete_telegram_message_later(chat_id: int, message_id: int) -> None:
+    await asyncio.sleep(30)
+    if not bot:
+        return
+    try:
+        await bot.delete_message(chat_id=chat_id, message_id=message_id)
+        logger.info("Temporary Image Studio message deleted: chat=%s message=%s", chat_id, message_id)
+    except Exception:
+        logger.exception("Could not delete temporary Image Studio message: chat=%s message=%s", chat_id, message_id)
+
+
 @app.post("/api/images/send-to-chat")
 async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Depends(current_user)):
     if not bot:
@@ -317,19 +328,21 @@ async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Dep
     if not raw or len(raw) > 20 * 1024 * 1024:
         raise HTTPException(status_code=413, detail="Размер изображения превышает 20 МБ")
     extension = {"image/jpeg": "jpg", "image/png": "png", "image/webp": "webp"}[data.mime_type]
+    chat_id = int(user["id"])
     try:
-        await bot.send_document(
-            chat_id=int(user["id"]),
+        sent_message = await bot.send_document(
+            chat_id=chat_id,
             document=BufferedInputFile(raw, filename=f"nexus-image.{extension}"),
-            caption="✦ Изображение из NEXUS Image Studio",
+            caption="✦ Изображение из NEXUS Image Studio\n⌛ Сообщение удалится через 30 секунд.",
         )
+        asyncio.create_task(delete_telegram_message_later(chat_id, sent_message.message_id))
     except Exception as exc:
         logger.exception("Failed to send generated image to Telegram chat")
         raise HTTPException(
             status_code=502,
             detail="Не удалось отправить файл в Telegram. Открой чат с ботом и нажми Start, затем попробуй снова.",
         ) from exc
-    return {"ok": True}
+    return {"ok": True, "auto_delete_seconds": 30}
 
 @app.get("/health")
 async def health():
