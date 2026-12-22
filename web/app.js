@@ -291,7 +291,7 @@ $("clearChat").onclick=async()=>{
   finally{button.disabled=false}
 };
 document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
-const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
+const user=tg?.initDataUnsafe?.user;if(user){$("helloName").textContent=user.first_name||"пользователь";$("homeName").textContent=user.first_name||"друг";}
 renderStats();renderTasks();renderNotes();loadHistory();
 
 let generatedImageUrl=null;
