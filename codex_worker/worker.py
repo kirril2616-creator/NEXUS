@@ -148,14 +148,16 @@ async def run_codex(
                 log.exception("Codex execution failed")
                 raise HTTPException(status_code=502, detail="Codex execution failed")
 
+            # Include newly created files in the returned diff without staging their contents.
+            await run_command(["git", "add", "-N", "--", "."], cwd=workspace, timeout=30)
             _, status, status_err = await run_command(
                 ["git", "status", "--short"], cwd=workspace, timeout=30
             )
             _, diff_stat, _ = await run_command(
-                ["git", "diff", "--stat"], cwd=workspace, timeout=30
+                ["git", "diff", "HEAD", "--stat"], cwd=workspace, timeout=30
             )
             _, diff, _ = await run_command(
-                ["git", "diff", "--"], cwd=workspace, timeout=30
+                ["git", "diff", "HEAD", "--"], cwd=workspace, timeout=30
             )
             response = {
                 "ok": code == 0,
