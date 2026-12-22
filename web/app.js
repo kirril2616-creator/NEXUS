@@ -10,6 +10,7 @@ const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let geminiHistory=[];
+let mistralHistory=[];
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
@@ -87,19 +88,18 @@ $("noteForm").onsubmit=event=>{
   notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";
   save();renderNotes();toast("Заметка сохранена");
 };
-async function loadHistory(){
-  if(!initData)return;
+async function loadHistory(provider=activeProvider){
+  if(!initData||provider==="codex")return;
   try{
-    const response=await fetch("/api/assistant/history",{
+    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(provider),{
       headers:{"X-Telegram-Init-Data":initData}
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    geminiHistory=(data.messages||[]).map(item=>({
-      text:item.text,from:item.role==="user"?"user":"bot"
-    }));
-    if(activeProvider==="gemini"){history=geminiHistory;drawHistory()}
+    const loaded=(data.messages||[]).map(item=>({text:item.text,from:item.role==="user"?"user":"bot"}));
+    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded;
+    if(activeProvider===provider){history=loaded;drawHistory()}
   }catch(error){
     toast("Не удалось загрузить историю: "+error.message);
   }
@@ -123,16 +123,20 @@ function drawHistory(){
 }
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
-  if(provider!=="gemini"&&provider!=="codex")return;
+  if(!["gemini","mistral","codex"].includes(provider))return;
   if(activeProvider===provider)return;
   if(activeProvider==="gemini")geminiHistory=history;
+  else if(activeProvider==="mistral")mistralHistory=history;
   else{codexHistory=history;persistCodexHistory()}
   activeProvider=provider;
-  history=provider==="gemini"?geminiHistory:codexHistory;
+  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:codexHistory;
+  if(provider!=="codex"&&!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":"<i></i> CODEX · AGENT";
-  $("modelStatus").textContent=provider==="gemini"?"ONLINE":"CODE";
-  $("chatInput").placeholder=provider==="gemini"?"Напиши сообщение...":"Опиши задачу для Codex...";
+  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":provider==="mistral"?"<i></i> MISTRAL · SMALL":"<i></i> GEMINI · CODING AGENT";
+  $("modelStatus").textContent=provider==="codex"?"CODE":"ONLINE";
+  $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
+  $("attachImage").disabled=provider==="mistral";
+  $("attachImage").title=provider==="mistral"?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
 }
@@ -187,12 +191,13 @@ async function sendMessage(value,images=[]){
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
   try{
     const isCodex=activeProvider==="codex";
+    const provider=activeProvider;
     const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
     const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{message,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
@@ -206,7 +211,7 @@ async function sendMessage(value,images=[]){
     }
   }catch(error){pending.text="Ошибка: "+error.message}
   pending.pending=false;input.disabled=false;send.disabled=false;
-  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}
+  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;
   drawHistory();input.focus({preventScroll:true});
 }
 $("chatForm").onsubmit=event=>{
@@ -220,14 +225,14 @@ $("clearChat").onclick=async()=>{
   if(!initData){toast("Открой NEXUS через Telegram");return}
   const button=$("clearChat");button.disabled=true;
   try{
-    const response=await fetch("/api/assistant/history",{
+    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(activeProvider),{
       method:"DELETE",
       headers:{"X-Telegram-Init-Data":initData}
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);geminiHistory=history;drawHistory();toast("История очищена");
+    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
