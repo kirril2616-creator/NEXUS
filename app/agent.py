@@ -13,44 +13,6 @@ SYSTEM_PROMPT = """Ты NEXUS AI, персональный ИИ-помощник
 
 def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str | None = None, images: list[tuple[str, bytes]] | None = None) -> str:
     settings = get_settings()
-    if provider == "zai":
-        if not settings.zai_api_key:
-            raise RuntimeError("Z.ai не подключён. Добавь NEXUS_ZAI_API_KEY в переменные окружения Render.")
-        if images:
-            raise RuntimeError("Отправка изображений через Z.ai пока не включена. Переключись на Gemini.")
-        response = httpx.post(
-            "https://api.z.ai/api/paas/v4/chat/completions",
-            headers={"Authorization": f"Bearer {settings.zai_api_key}", "Content-Type": "application/json"},
-            json={
-                "model": model or settings.zai_model,
-                "messages": [
-                    {"role": "system", "content": SYSTEM_PROMPT},
-                    {"role": "user", "content": message},
-                ],
-                "temperature": 0.7,
-                "max_tokens": 1500,
-            },
-            timeout=90.0,
-        )
-        if response.is_error:
-            try:
-                error_payload = response.json()
-                detail = (
-                    error_payload.get("error", {}).get("message")
-                    if isinstance(error_payload.get("error"), dict)
-                    else error_payload.get("message")
-                ) or error_payload.get("msg") or response.text
-            except ValueError:
-                detail = response.text
-            detail = str(detail).strip()[:500] or "Подробности ошибки не предоставлены."
-            if response.status_code == 429:
-                raise RuntimeError(
-                    f"Z.ai ограничил запросы (HTTP 429): {detail} "
-                    "Проверь лимиты и доступную квоту в кабинете Z.ai."
-                )
-            raise RuntimeError(f"Ошибка Z.ai API (HTTP {response.status_code}): {detail}")
-        payload = response.json()
-        return payload["choices"][0]["message"]["content"] or "Z.ai вернул пустой ответ."
     if provider == "mistral":
         return "Иди нахуй, плати дань и пользуйся."
         if not settings.mistral_api_key:
