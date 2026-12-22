@@ -406,16 +406,24 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=502, detail="Codex Worker returned invalid JSON") from exc
     return result
 
+@app.get("/api/images/quota")
+async def image_quota(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Database is not connected")
+    usage = await database.get_lightcanvas_usage()
+    reset_at = usage["reset_at"]
+    now = datetime.now(reset_at.tzinfo)
+    return {
+        "used": usage["used"],
+        "remaining": usage["remaining"],
+        "limit": 10,
+        "reset_at": reset_at.isoformat(),
+        "seconds_until_reset": max(0, int((reset_at - now).total_seconds())),
+    }
+
+
 @app.post("/api/images/generate")
 async def generate_image(data: ImageGenerationRequest, user: dict = Depends(current_user)):
-    api_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
-    if not api_key:
-        raise HTTPException(status_code=503, detail="Pollinations API key is not configured on the server")
-    allowed_models = {
-        "black-forest-labs/flux.1-schnell",
-    }
-    if data.model not in allowed_models:
-        raise HTTPException(status_code=400, detail="Unsupported image model")
     dimensions = {
         "1:1": (1024, 1024),
         "3:2": (1152, 768),
@@ -424,6 +432,91 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
         "9:16": (720, 1280),
     }
     width, height = dimensions[data.aspect_ratio]
+
+    if data.model == "lightcanvasai/z-image-turbo":
+        api_key = os.getenv("NEXUS_LIGHTCANVAS_API_KEY", os.getenv("LIGHTCANVASAI_API_KEY", "")).strip()
+        if not api_key:
+            raise HTTPException(status_code=503, detail="LightCanvas API key is not configured on the server")
+        if not database.ready():
+            raise HTTPException(status_code=503, detail="Image quota database is not connected")
+
+        reservation = await database.reserve_lightcanvas_image()
+        if reservation is None:
+            usage = await database.get_lightcanvas_usage()
+            raise HTTPException(status_code=429, detail=f"Дневной лимит LightCanvas исчерпан: 10 из 10. Сброс в 00:00 UTC ({usage['reset_at'].isoformat()}).")
+
+        release_quota = True
+        base_url = "https://lightcanvasai.com"
+        headers = {"Authorization": f"Bearer {api_key}", "Accept": "application/json"}
+        try:
+            async with httpx.AsyncClient(timeout=httpx.Timeout(240.0, connect=15.0), follow_redirects=True) as client:
+                submitted = await client.post(
+                    f"{base_url}/v1/jobs",
+                    headers=headers,
+                    json={"mode": "text", "quality": "standard", "prompt": data.prompt.strip()},
+                )
+                if submitted.status_code >= 400:
+                    detail = submitted.text[:1000] if submitted.text else "Нет описания ошибки"
+                    raise HTTPException(status_code=502, detail=f"LightCanvas HTTP {submitted.status_code}: {detail}")
+                try:
+                    job = submitted.json()
+                except ValueError as exc:
+                    raise HTTPException(status_code=502, detail="LightCanvas вернул некорректный ответ при создании задачи") from exc
+
+                job_id = job.get("id") or job.get("job_id")
+                if not job_id:
+                    raise HTTPException(status_code=502, detail="LightCanvas не вернул ID задачи")
+
+                release_quota = False
+                state = str(job.get("state") or job.get("status") or "queued").lower()
+                status_data = job
+                deadline = asyncio.get_running_loop().time() + 210
+                while state not in {"done", "completed", "succeeded", "failed", "error", "cancelled"}:
+                    if asyncio.get_running_loop().time() >= deadline:
+                        raise HTTPException(status_code=504, detail="LightCanvas слишком долго создаёт изображение. Задача могла быть принята, поэтому лимит сохранён.")
+                    await asyncio.sleep(2)
+                    status_response = await client.get(f"{base_url}/v1/jobs/{job_id}", headers=headers)
+                    if status_response.status_code >= 400:
+                        raise HTTPException(status_code=502, detail=f"LightCanvas status HTTP {status_response.status_code}")
+                    status_data = status_response.json()
+                    state = str(status_data.get("state") or status_data.get("status") or "").lower()
+
+                if state in {"failed", "error", "cancelled"}:
+                    release_quota = True
+                    reason = status_data.get("error") or "Задача завершилась с ошибкой"
+                    raise HTTPException(status_code=502, detail=f"LightCanvas: {str(reason)[:500]}")
+
+                result_response = await client.get(f"{base_url}/v1/results/{job_id}", headers={"Authorization": f"Bearer {api_key}", "Accept": "image/png"})
+                if result_response.status_code >= 400:
+                    raise HTTPException(status_code=502, detail=f"LightCanvas result HTTP {result_response.status_code}")
+                content_type = result_response.headers.get("content-type", "image/png").split(";")[0]
+                if not content_type.startswith("image/"):
+                    raise HTTPException(status_code=502, detail="LightCanvas вернул не изображение")
+                if len(result_response.content) > 20 * 1024 * 1024:
+                    raise HTTPException(status_code=502, detail="Изображение превышает допустимый размер")
+                return Response(content=result_response.content, media_type=content_type, headers={"Cache-Control": "no-store"})
+        except HTTPException:
+            if release_quota:
+                await database.release_lightcanvas_image(reservation["usage_date"])
+            raise
+        except httpx.TimeoutException as exc:
+            raise HTTPException(status_code=504, detail="LightCanvas не ответил вовремя. Лимит сохранён, так как задача могла быть принята.") from exc
+        except httpx.HTTPError as exc:
+            logger.exception("LightCanvas connection failed")
+            if release_quota:
+                await database.release_lightcanvas_image(reservation["usage_date"])
+            raise HTTPException(status_code=502, detail="Не удалось подключиться к LightCanvas") from exc
+        except Exception as exc:
+            logger.exception("LightCanvas image generation failed")
+            if release_quota:
+                await database.release_lightcanvas_image(reservation["usage_date"])
+            raise HTTPException(status_code=502, detail=f"LightCanvas error ({type(exc).__name__}): {str(exc)[:300]}") from exc
+
+    if data.model != "black-forest-labs/flux.1-schnell":
+        raise HTTPException(status_code=400, detail="Unsupported image model")
+    api_key = os.getenv("POLLINATIONS_API_KEY", "").strip()
+    if not api_key:
+        raise HTTPException(status_code=503, detail="Pollinations API key is not configured on the server")
     from urllib.parse import quote
     url = "https://gen.pollinations.ai/image/" + quote(data.prompt.strip(), safe="")
     try:
@@ -434,20 +527,9 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
                 headers={"Authorization": f"Bearer {api_key}", "Accept": "image/*"},
             )
         if upstream.status_code >= 400:
-            # Preserve the provider's diagnostic message without logging request headers or API credentials.
-            try:
-                provider_error = upstream.text[:1200]
-            except Exception:
-                provider_error = "Текст ошибки недоступен"
-            logger.warning(
-                "Pollinations image request failed: HTTP %s; response: %s",
-                upstream.status_code,
-                provider_error,
-            )
-            raise HTTPException(
-                status_code=502,
-                detail=f"Pollinations HTTP {upstream.status_code}: {provider_error}",
-            )
+            provider_error = upstream.text[:1200] if upstream.text else "Текст ошибки недоступен"
+            logger.warning("Pollinations image request failed: HTTP %s; response: %s", upstream.status_code, provider_error)
+            raise HTTPException(status_code=502, detail=f"Pollinations HTTP {upstream.status_code}: {provider_error}")
         content_type = upstream.headers.get("content-type", "image/jpeg").split(";")[0]
         if not content_type.startswith("image/"):
             raise HTTPException(status_code=502, detail="Pollinations вернул не изображение")
