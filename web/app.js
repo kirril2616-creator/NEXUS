@@ -151,7 +151,12 @@ async function sendMessage(value){
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||"Пустой ответ от Gemini.";
+    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
+    if(activeProvider==="codex"&&data.changed_files){
+      pending.text+="\\n\\nИзменённые файлы:\\n"+data.changed_files;
+      if(data.diff_stat)pending.text+="\\n\\n"+data.diff_stat;
+      if(data.ok===false)pending.text+="\\n\\nCodex завершился с ошибкой (код "+data.exit_code+").";
+    }
   }catch(error){pending.text="Ошибка: "+error.message}
   pending.pending=false;input.disabled=false;send.disabled=false;
   if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}
