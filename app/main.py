@@ -254,9 +254,6 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
         raise HTTPException(status_code=503, detail="Pollinations API key is not configured on the server")
     allowed_models = {
         "black-forest-labs/flux.1-schnell",
-        "google/gemini-3.1-flash-image",
-        "bytedance/seedream-4.5",
-        "openai/gpt-image-1.5",
     }
     if data.model not in allowed_models:
         raise HTTPException(status_code=400, detail="Unsupported image model")
