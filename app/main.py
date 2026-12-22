@@ -155,7 +155,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             model=data.model,
         )
     except Exception as exc:
-        logger.exception("Mini App Gemini request failed")
+        logger.exception("Mini App %s request failed", data.provider)
         if history and history[-1]["role"] == "user":
             history.pop()
         raise HTTPException(
