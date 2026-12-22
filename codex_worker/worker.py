@@ -237,7 +237,32 @@ async def run_codex(
                 "TERM": "dumb",
             }
             Path(child_env["HOME"]).mkdir(parents=True, exist_ok=True)
-            Path(child_env["CODEX_HOME"]).mkdir(parents=True, exist_ok=True)
+            codex_home = Path(child_env["CODEX_HOME"])
+            codex_home.mkdir(parents=True, exist_ok=True)
+
+            # Route Codex through the user's configured OpenAI-compatible gateway.
+            # The secret is read from CODEX_API_KEY at runtime, never written to disk.
+            codex_config = """model = "gpt-6.1-sol"
+model_provider = "xingchi"
+review_model = "gpt-6.1-sol"
+web_search = "live"
+
+[sandbox_workspace_write]
+network_access = true
+
+[model_providers.xingchi]
+name = "XingchiAPI"
+base_url = "https://api.xingchiapi.com/v1"
+model_catalog_url = "https://api.xingchiapi.com/v1/models"
+wire_api = "responses"
+env_key = "CODEX_API_KEY"
+requires_openai_auth = false
+http_headers = { "x-openai-actor-authorization" = "local-image-extension" }
+
+[features]
+api_key_model_discovery = true
+"""
+            (codex_home / "config.toml").write_text(codex_config, encoding="utf-8")
             safe_prompt = (
                 "You are editing the NEXUS repository in an isolated feature workspace. "
                 "Make the requested code changes and run relevant checks. Do not commit, "
