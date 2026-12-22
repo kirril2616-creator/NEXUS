@@ -32,7 +32,23 @@ def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str 
             },
             timeout=90.0,
         )
-        response.raise_for_status()
+        if response.is_error:
+            try:
+                error_payload = response.json()
+                detail = (
+                    error_payload.get("error", {}).get("message")
+                    if isinstance(error_payload.get("error"), dict)
+                    else error_payload.get("message")
+                ) or error_payload.get("msg") or response.text
+            except ValueError:
+                detail = response.text
+            detail = str(detail).strip()[:500] or "Подробности ошибки не предоставлены."
+            if response.status_code == 429:
+                raise RuntimeError(
+                    f"Z.ai ограничил запросы (HTTP 429): {detail} "
+                    "Проверь лимиты и доступную квоту в кабинете Z.ai."
+                )
+            raise RuntimeError(f"Ошибка Z.ai API (HTTP {response.status_code}): {detail}")
         payload = response.json()
         return payload["choices"][0]["message"]["content"] or "Z.ai вернул пустой ответ."
     if provider == "mistral":
