@@ -3,10 +3,10 @@ import hmac
 import json
 import logging
 import os
-import re
+from contextlib import asynccontextmanager
 from pathlib import Path
-from typing import Any
 
+import asyncpg
 from fastapi import FastAPI, Header, HTTPException
 from pydantic import BaseModel, Field
 
@@ -15,13 +15,15 @@ log = logging.getLogger("nexus-codex-worker")
 
 TOKEN = os.getenv("NEXUS_CODEX_WORKER_TOKEN", "")
 API_KEY = os.getenv("CODEX_API_KEY", "")
+DATABASE_URL = os.getenv("DATABASE_URL", "")
 REPO_URL = os.getenv("CODEX_REPO_URL", "https://github.com/kirril2616-creator/NEXUS.git")
 BASE_BRANCH = os.getenv("CODEX_BASE_BRANCH", "codex-agent-integration")
-DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/data"))
+DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/tmp/nexus-codex"))
 WORKSPACES = DATA_DIR / "workspaces"
 MAX_SECONDS = int(os.getenv("CODEX_TIMEOUT_SECONDS", "600"))
+MAX_PATCH_BYTES = 5_000_000
 
-app = FastAPI(title="NEXUS Codex Worker", version="0.1.0")
+db_pool: asyncpg.Pool | None = None
 locks: dict[str, asyncio.Lock] = {}
 global_slots = asyncio.Semaphore(1)
 
@@ -29,6 +31,30 @@ global_slots = asyncio.Semaphore(1)
 class RunRequest(BaseModel):
     telegram_user_id: int = Field(gt=0)
     prompt: str = Field(min_length=1, max_length=10000)
+
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    global db_pool
+    if not DATABASE_URL:
+        raise RuntimeError("DATABASE_URL is required to persist Codex workspaces")
+    db_pool = await asyncpg.create_pool(DATABASE_URL, min_size=1, max_size=3)
+    async with db_pool.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_codex_workspaces (
+                telegram_user_id BIGINT PRIMARY KEY,
+                patch BYTEA NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+    log.info("PostgreSQL workspace snapshots connected")
+    yield
+    if db_pool:
+        await db_pool.close()
+        db_pool = None
+
+
+app = FastAPI(title="NEXUS Codex Worker", version="0.2.0", lifespan=lifespan)
 
 
 def require_internal_token(value: str | None) -> None:
@@ -41,16 +67,18 @@ async def run_command(
     cwd: Path | None = None,
     env: dict[str, str] | None = None,
     timeout: int = 120,
+    input_data: bytes | None = None,
 ) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
         *args,
         cwd=str(cwd) if cwd else None,
         env=env,
+        stdin=asyncio.subprocess.PIPE if input_data is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(input=input_data), timeout=timeout)
     except asyncio.TimeoutError:
         proc.kill()
         await proc.communicate()
@@ -59,23 +87,41 @@ async def run_command(
 
 
 def safe_workspace(user_id: int) -> Path:
-    # The directory name comes only from a validated numeric Telegram ID.
     return WORKSPACES / str(user_id)
 
 
-async def ensure_workspace(path: Path) -> None:
+async def restore_saved_patch(user_id: int, path: Path) -> None:
+    if not db_pool:
+        raise HTTPException(status_code=503, detail="Workspace database is unavailable")
+    patch = await db_pool.fetchval(
+        "SELECT patch FROM nexus_codex_workspaces WHERE telegram_user_id = $1",
+        user_id,
+    )
+    if patch:
+        code, _, err = await run_command(
+            ["git", "apply", "--binary", "--whitespace=nowarn", "-"],
+            cwd=path,
+            input_data=bytes(patch),
+            timeout=60,
+        )
+        if code:
+            log.error("Saved workspace patch could not be restored: %s", err[-2000:])
+            raise HTTPException(status_code=409, detail="Saved Codex workspace conflicts with the configured base branch")
+
+
+async def ensure_workspace(user_id: int, path: Path) -> None:
     if not (path / ".git").is_dir():
         path.parent.mkdir(parents=True, exist_ok=True)
-        code, out, err = await run_command(
+        code, _, err = await run_command(
             ["git", "clone", "--single-branch", "--branch", BASE_BRANCH, REPO_URL, str(path)],
             timeout=180,
         )
         if code:
             log.error("git clone failed: %s", err[-2000:])
             raise HTTPException(status_code=502, detail="Could not clone the configured repository")
+        await restore_saved_patch(user_id, path)
     else:
-        # Keep prior Codex edits in this user's isolated workspace; do not reset or overwrite them.
-        code, out, err = await run_command(["git", "status", "--short"], cwd=path)
+        code, _, _ = await run_command(["git", "status", "--short"], cwd=path)
         if code:
             raise HTTPException(status_code=500, detail="Workspace git status failed")
 
@@ -102,6 +148,7 @@ async def health():
         "status": "online",
         "service": "NEXUS Codex Worker",
         "codex_configured": bool(API_KEY),
+        "database_configured": db_pool is not None,
         "repository_configured": bool(REPO_URL),
     }
 
@@ -114,6 +161,8 @@ async def run_codex(
     require_internal_token(x_nexus_worker_token)
     if not API_KEY:
         raise HTTPException(status_code=503, detail="Codex API key is not configured")
+    if not db_pool:
+        raise HTTPException(status_code=503, detail="Workspace database is unavailable")
     if not REPO_URL.startswith("https://github.com/"):
         raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
@@ -122,9 +171,9 @@ async def run_codex(
     async with lock:
         async with global_slots:
             workspace = safe_workspace(data.telegram_user_id)
-            await ensure_workspace(workspace)
+            await ensure_workspace(data.telegram_user_id, workspace)
 
-            # The Codex child gets only its API key and basic runtime paths, never the worker token.
+            # The Codex child gets its own user-scoped home and API key, never the worker token.
             child_env = {
                 "PATH": os.getenv("PATH", ""),
                 "HOME": str(DATA_DIR / "home" / user_key),
@@ -135,9 +184,15 @@ async def run_codex(
             }
             Path(child_env["HOME"]).mkdir(parents=True, exist_ok=True)
             Path(child_env["CODEX_HOME"]).mkdir(parents=True, exist_ok=True)
+            safe_prompt = (
+                "You are editing the NEXUS repository in an isolated feature workspace. "
+                "Make the requested code changes and run relevant checks. Do not commit, "
+                "push, change branches, or access files outside this repository.\n\n"
+                "USER TASK:\n" + data.prompt.strip()
+            )
             command = [
                 "codex", "exec", "--json", "--sandbox", "workspace-write",
-                data.prompt.strip(),
+                safe_prompt,
             ]
             try:
                 code, stdout, stderr = await run_command(
@@ -149,18 +204,31 @@ async def run_codex(
                 log.exception("Codex execution failed")
                 raise HTTPException(status_code=502, detail="Codex execution failed")
 
-            # Include newly created files in the returned diff without staging their contents.
+            # Intent-to-add includes new files in the patch without staging their contents.
             await run_command(["git", "add", "-N", "--", "."], cwd=workspace, timeout=30)
-            _, status, status_err = await run_command(
+            _, status, _ = await run_command(
                 ["git", "status", "--short"], cwd=workspace, timeout=30
             )
             _, diff_stat, _ = await run_command(
                 ["git", "diff", "HEAD", "--stat"], cwd=workspace, timeout=30
             )
             _, diff, _ = await run_command(
-                ["git", "diff", "HEAD", "--"], cwd=workspace, timeout=30
+                ["git", "diff", "--binary", "HEAD", "--"], cwd=workspace, timeout=30
             )
-            response = {
+            patch_bytes = diff.encode()
+            if len(patch_bytes) > MAX_PATCH_BYTES:
+                raise HTTPException(status_code=413, detail="Codex workspace patch exceeds the 5 MB storage limit")
+            await db_pool.execute(
+                """
+                INSERT INTO nexus_codex_workspaces (telegram_user_id, patch, updated_at)
+                VALUES ($1, $2, NOW())
+                ON CONFLICT (telegram_user_id)
+                DO UPDATE SET patch = EXCLUDED.patch, updated_at = NOW()
+                """,
+                data.telegram_user_id,
+                patch_bytes,
+            )
+            return {
                 "ok": code == 0,
                 "reply": extract_agent_text(stdout),
                 "exit_code": code,
@@ -169,5 +237,5 @@ async def run_codex(
                 "diff": diff[-30000:],
                 "stderr": stderr[-4000:] if code else "",
                 "workspace": "isolated",
+                "workspace_saved": True,
             }
-            return response
