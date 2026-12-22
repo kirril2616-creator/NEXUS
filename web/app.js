@@ -262,10 +262,32 @@ $("imageForm").onsubmit=async event=>{
     generatedImageUrl=URL.createObjectURL(blob);
     result.replaceChildren();
     const image=document.createElement("img");image.src=generatedImageUrl;image.alt=prompt;
+    image.style.aspectRatio=$("imageRatio").value.replace(":"," / ");
     const actions=document.createElement("div");actions.className="image-result-actions";
-    const download=document.createElement("a");download.href=generatedImageUrl;download.download="nexus-image-"+Date.now()+"."+((blob.type.split("/")[1]||"jpg").replace("jpeg","jpg"));
-    download.textContent="↓ Скачать изображение";
-    actions.append(download);result.append(image,actions);
+    const send=document.createElement("button");send.type="button";send.textContent="↗ Отправить изображение в Telegram";
+    send.onclick=async()=>{
+      send.disabled=true;send.textContent="Отправляем...";
+      try{
+        const bytes=new Uint8Array(await blob.arrayBuffer());
+        let binary="";
+        const chunk=0x8000;
+        for(let offset=0;offset<bytes.length;offset+=chunk)binary+=String.fromCharCode(...bytes.subarray(offset,offset+chunk));
+        const response=await fetch("/api/images/send-to-chat",{
+          method:"POST",
+          headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+          body:JSON.stringify({mime_type:blob.type||"image/jpeg",data:btoa(binary)})
+        });
+        const raw=await response.text();let data={};
+        try{data=raw?JSON.parse(raw):{}}catch{}
+        if(!response.ok)throw Error(data.detail||"Ошибка отправки HTTP "+response.status);
+        send.textContent="✓ Отправлено в Telegram";
+        toast("Изображение отправлено в чат с ботом");
+      }catch(error){
+        send.disabled=false;send.textContent="↗ Отправить изображение в Telegram";
+        toast("Не удалось отправить: "+error.message);
+      }
+    };
+    actions.append(send);result.append(image,actions);
     toast("Изображение готово");
   }catch(error){
     result.innerHTML="";
