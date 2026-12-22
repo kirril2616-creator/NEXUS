@@ -226,7 +226,6 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     )
     try:
         if data.provider == "gemini" and not images:
-            calendar_context = await database.list_calendar_events(user["id"], limit=80)
             local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
             calendar_context = await database.list_calendar_events(user["id"], start_at=parse_local_datetime(local_now), limit=80)
             model_response, calls = await asyncio.to_thread(calendar_model_request, conversation, local_now, calendar_context)
