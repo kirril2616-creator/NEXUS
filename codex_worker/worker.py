@@ -1,4 +1,6 @@
 import asyncio
+import base64
+import binascii
 import hmac
 import json
 import logging
@@ -32,10 +34,15 @@ locks: dict[str, asyncio.Lock] = {}
 global_slots = asyncio.Semaphore(1)
 
 
+class ImageAttachment(BaseModel):
+    mime_type: str
+    data: str = Field(min_length=1, max_length=7_000_000)
+
 class RunRequest(BaseModel):
     telegram_user_id: int = Field(gt=0)
     prompt: str = Field(min_length=1, max_length=10000)
     model: str = Field(default="gemini-2.5-flash", max_length=100)
+    images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
 
 
 @asynccontextmanager
@@ -219,7 +226,7 @@ async def execute_tool(root: Path, name: str, args: dict) -> dict:
         return {"error": str(exc)[:500]}
 
 
-async def run_agent(root: Path, prompt: str, api_key: str, model: str) -> str:
+async def run_agent(root: Path, prompt: str, api_key: str, model: str, images: list[tuple[str, bytes]] | None = None) -> str:
     client = genai.Client(api_key=api_key)
     tool = types.Tool(function_declarations=[
         types.FunctionDeclaration(
@@ -241,7 +248,10 @@ async def run_agent(root: Path, prompt: str, api_key: str, model: str) -> str:
         temperature=0.2,
         max_output_tokens=6000,
     )
-    contents = [types.Content(role="user", parts=[types.Part(text=prompt)])]
+    user_parts = [types.Part(text=prompt)]
+    for mime_type, image_bytes in (images or []):
+        user_parts.append(types.Part.from_bytes(data=image_bytes, mime_type=mime_type))
+    contents = [types.Content(role="user", parts=user_parts)]
     for _ in range(MAX_TOOL_CALLS):
         response = await asyncio.to_thread(
             client.models.generate_content, model=model, contents=contents, config=config
@@ -288,6 +298,18 @@ async def run_agent_endpoint(
     if not REPO_URL.startswith("https://github.com/"):
         raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
+    images = []
+    for image in data.images:
+        if image.mime_type not in {"image/jpeg", "image/png", "image/webp"}:
+            raise HTTPException(status_code=415, detail="Поддерживаются только JPG, PNG и WebP.")
+        try:
+            raw = base64.b64decode(image.data, validate=True)
+        except (binascii.Error, ValueError) as exc:
+            raise HTTPException(status_code=400, detail="Некорректные данные изображения.") from exc
+        if not raw or len(raw) > 5 * 1024 * 1024:
+            raise HTTPException(status_code=413, detail="Размер одного изображения не должен превышать 5 МБ.")
+        images.append((image.mime_type, raw))
+
     user_key = str(data.telegram_user_id)
     lock = locks.setdefault(user_key, asyncio.Lock())
     async with lock:
@@ -296,7 +318,7 @@ async def run_agent_endpoint(
             await ensure_workspace(data.telegram_user_id, workspace)
             try:
                 reply = await asyncio.wait_for(
-                    run_agent(workspace, data.prompt.strip(), x_nexus_gemini_key, data.model),
+                    run_agent(workspace, data.prompt.strip(), x_nexus_gemini_key, data.model, images=images),
                     timeout=MAX_SECONDS,
                 )
             except asyncio.TimeoutError:
