@@ -79,6 +79,37 @@ async def save_exchange(user_id: int, user_text: str, assistant_text: str, provi
                 user_id, provider, assistant_text,
             )
 
+async def get_history_before(user_id: int, message_id: int, limit: int = 12, provider: str = "gemini") -> list[dict[str, str]]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT id, role, content FROM (
+            SELECT id, role, content FROM nexus_chat_messages
+            WHERE telegram_user_id = $1 AND provider = $3 AND id < $4
+            ORDER BY id DESC LIMIT $2
+        ) recent ORDER BY id ASC
+    """, user_id, limit, provider, message_id)
+    return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
+
+async def replace_exchange(user_id: int, message_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> int:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        async with conn.transaction():
+            exists = await conn.fetchval("""
+                SELECT EXISTS(SELECT 1 FROM nexus_chat_messages
+                WHERE id = $1 AND telegram_user_id = $2 AND provider = $3 AND role = 'user')
+            """, message_id, user_id, provider)
+            if not exists:
+                raise ValueError("Исходное сообщение не найдено. Обнови историю и попробуй снова.")
+            await conn.execute("DELETE FROM nexus_chat_messages WHERE telegram_user_id = $1 AND provider = $2 AND id >= $3", user_id, provider, message_id)
+            row = await conn.fetchrow("""
+                INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content)
+                VALUES ($1, $2, 'user', $3) RETURNING id
+            """, user_id, provider, user_text)
+            await conn.execute("INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'assistant', $3)", user_id, provider, assistant_text)
+            return row["id"]
+
 async def clear_history(user_id: int, provider: str = "gemini") -> None:
     if _pool is None:
         raise RuntimeError("Database is not connected")
