@@ -154,7 +154,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Chat database is not connected")
     previous = await database.get_history(user["id"], limit=20)
     conversation_history = previous + [{"role": "user", "text": data.message[:8000]}]
-    conversation = "\\n".join(
+    conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
         for item in conversation_history
     )
