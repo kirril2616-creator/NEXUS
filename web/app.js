@@ -5,6 +5,7 @@ tg?.setHeaderColor?.("#000000");
 tg?.setBackgroundColor?.("#000000");
 
 const initData=tg?.initData||"";
+const localDateTime=()=>{const d=new Date();return d.getFullYear()+"-"+String(d.getMonth()+1).padStart(2,"0")+"-"+String(d.getDate()).padStart(2,"0")+"T"+String(d.getHours()).padStart(2,"0")+":"+String(d.getMinutes()).padStart(2,"0")};
 const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
@@ -202,7 +203,7 @@ async function sendMessage(value,images=[]){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:new Date().toISOString().slice(0,16),images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
