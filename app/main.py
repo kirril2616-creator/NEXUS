@@ -13,12 +13,14 @@ from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardB
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response
+from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
+from google import genai
+from google.genai import types
 
 from .agent import ask_nexus
 from . import database
 from .config import get_settings
-from .security import current_user
+from .security import current_user, validate_telegram_init_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
@@ -353,6 +355,127 @@ async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Dep
             detail="Не удалось отправить файл в Telegram. Открой чат с ботом и нажми Start, затем попробуй снова.",
         ) from exc
     return {"ok": True, "auto_delete_seconds": 30}
+
+
+@app.websocket("/api/voice")
+async def voice_websocket(websocket: WebSocket):
+    await websocket.accept()
+    if not settings.gemini_api_key:
+        await websocket.send_json({"type": "error", "message": "Gemini API key is not configured"})
+        await websocket.close(code=1011)
+        return
+
+    try:
+        auth_packet = await asyncio.wait_for(websocket.receive_json(), timeout=10)
+        init_data = str(auth_packet.get("init_data", ""))
+        payload = validate_telegram_init_data(init_data)
+        user = payload.get("user") or {}
+        user_id = int(user.get("id", 0))
+        if not user_id:
+            raise HTTPException(status_code=401, detail="Telegram user ID missing")
+        if settings.allowed_ids and user_id not in settings.allowed_ids:
+            raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
+    except Exception as exc:
+        message = exc.detail if isinstance(exc, HTTPException) else "Voice authentication failed"
+        try:
+            await websocket.send_json({"type": "error", "message": message})
+            await websocket.close(code=1008)
+        except Exception:
+            pass
+        return
+
+    client = genai.Client(api_key=settings.gemini_api_key)
+    config = types.LiveConnectConfig(
+        response_modalities=[types.Modality.AUDIO],
+        system_instruction=types.Content(
+            parts=[types.Part(text=SYSTEM_PROMPT + "\nГовори по-русски, если собеседник не попросил другой язык. Отвечай естественно, короткими фразами, как в живом разговоре. Не озвучивай техническую разметку.")],
+        ),
+        input_audio_transcription=types.AudioTranscriptionConfig(),
+        output_audio_transcription=types.AudioTranscriptionConfig(),
+    )
+
+    try:
+        await websocket.send_json({"type": "status", "status": "connecting"})
+        async with client.aio.live.connect(model="gemini-3.8-live", config=config) as session:
+            await websocket.send_json({"type": "status", "status": "connected"})
+            await session.send_realtime_input(text="Начни голосовой разговор на русском языке. Коротко поприветствуй собеседника и предложи начать.")
+
+            async def browser_to_gemini():
+                while True:
+                    packet = await websocket.receive_json()
+                    packet_type = packet.get("type")
+                    if packet_type == "stop":
+                        return
+                    if packet_type == "text":
+                        text_value = str(packet.get("text", ""))[:2000]
+                        if text_value:
+                            await session.send_realtime_input(text=text_value)
+                    elif packet_type == "audio":
+                        encoded = packet.get("data", "")
+                        if not isinstance(encoded, str) or len(encoded) > 180000:
+                            continue
+                        try:
+                            audio_bytes = base64.b64decode(encoded, validate=True)
+                        except (binascii.Error, ValueError):
+                            continue
+                        if audio_bytes:
+                            await session.send_realtime_input(
+                                audio=types.Blob(data=audio_bytes, mime_type="audio/pcm;rate=16000")
+                            )
+
+            async def gemini_to_browser():
+                async for response in session.receive():
+                    content = getattr(response, "server_content", None)
+                    if not content:
+                        continue
+                    input_transcription = getattr(content, "input_transcription", None)
+                    if input_transcription and getattr(input_transcription, "text", ""):
+                        await websocket.send_json({"type": "transcript", "role": "user", "text": input_transcription.text})
+                    output_transcription = getattr(content, "output_transcription", None)
+                    if output_transcription and getattr(output_transcription, "text", ""):
+                        await websocket.send_json({"type": "transcript", "role": "assistant", "text": output_transcription.text})
+                    model_turn = getattr(content, "model_turn", None)
+                    if model_turn:
+                        for part in (getattr(model_turn, "parts", None) or []):
+                            inline_data = getattr(part, "inline_data", None)
+                            if inline_data and getattr(inline_data, "data", None):
+                                raw_audio = inline_data.data
+                                if isinstance(raw_audio, str):
+                                    encoded_audio = raw_audio
+                                else:
+                                    encoded_audio = base64.b64encode(raw_audio).decode("ascii")
+                                await websocket.send_json({"type": "audio", "data": encoded_audio, "sample_rate": 24000})
+                    if getattr(content, "interrupted", False):
+                        await websocket.send_json({"type": "interrupted"})
+                    if getattr(content, "turn_complete", False):
+                        await websocket.send_json({"type": "turn_complete"})
+
+            incoming = asyncio.create_task(browser_to_gemini())
+            outgoing = asyncio.create_task(gemini_to_browser())
+            done, pending = await asyncio.wait(
+                {incoming, outgoing},
+                return_when=asyncio.FIRST_COMPLETED,
+            )
+            for task in pending:
+                task.cancel()
+            await asyncio.gather(*pending, return_exceptions=True)
+            for task in done:
+                error = task.exception()
+                if error and not isinstance(error, WebSocketDisconnect):
+                    raise error
+    except WebSocketDisconnect:
+        pass
+    except Exception as exc:
+        logger.exception("Gemini Live voice session failed for user %s", user_id)
+        try:
+            await websocket.send_json({"type": "error", "message": f"Не удалось запустить голосовой режим: {str(exc)[:300]}"})
+        except Exception:
+            pass
+    finally:
+        try:
+            await websocket.close()
+        except Exception:
+            pass
 
 @app.get("/health")
 async def health():
