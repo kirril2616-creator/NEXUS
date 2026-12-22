@@ -286,3 +286,9 @@ body.voice-open .mobile-nav{display:none}
 .creator-credit{display:flex;align-items:center;justify-content:center;gap:8px;padding:18px 0 8px;color:#666;font-size:9px;font-weight:700;letter-spacing:1.5px}
 .creator-credit b{color:#cfcfcf;font-weight:800}
 .creator-credit span{color:#555;font-size:12px}
+
+
+/* Calendar loading and error state */
+.calendar-status{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:12px;padding:12px 14px;border:1px solid #292929;border-radius:10px;background:#080808;color:#aaa;font-size:11px;line-height:1.5}
+.calendar-status[hidden],.calendar-status button[hidden]{display:none}
+.calendar-status button{flex:0 0 auto;border:1px solid #666;border-radius:8px;background:#eee;color:#050505;padding:8px 11px;font-size:10px;font-weight:800}
