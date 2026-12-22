@@ -15,6 +15,7 @@ let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
 let voiceSocket=null,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
+let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
@@ -326,6 +327,18 @@ function addVoiceTranscript(role,text){
   while(box.children.length>18)box.firstElementChild.remove();
   box.scrollTop=box.scrollHeight;
 }
+function collectVoiceTranscript(role,text){
+  if(!text)return;
+  const key=role==="user"?"user":"assistant";
+  voiceTranscriptBuffer[key]=(voiceTranscriptBuffer[key]+" "+text).trim();
+}
+function flushVoiceTranscript(){
+  for(const role of ["user","assistant"]){
+    const text=voiceTranscriptBuffer[role].trim();
+    if(text)addVoiceTranscript(role,text);
+    voiceTranscriptBuffer[role]="";
+  }
+}
 function resampleVoice(input,inputRate,outputRate){
   if(inputRate===outputRate)return input;
   const ratio=inputRate/outputRate;
@@ -388,6 +401,7 @@ async function stopVoice(){
 }
 async function startVoice(){
   if(voiceSocket||$("voiceStart").disabled)return;
+  voiceTranscriptBuffer={user:"",assistant:""};
   if(!initData){toast("Открой NEXUS через Telegram");return}
   if(!navigator.mediaDevices?.getUserMedia){toast("Браузер не поддерживает доступ к микрофону");return}
   $("voiceStart").disabled=true;setVoiceStatus("ЗАПУСКАЮ","Запрашиваем доступ к микрофону...");
@@ -423,12 +437,13 @@ async function startVoice(){
         if(packet.status==="connected")setVoiceStatus("СЛУШАЮ","Говори свободно. NEXUS ответит голосом.");
         else setVoiceStatus("ПОДКЛЮЧАЮСЬ","Устанавливаем связь с Gemini Live...");
       }else if(packet.type==="transcript"){
-        if(packet.text)addVoiceTranscript(packet.role,packet.text);
+        if(packet.text)collectVoiceTranscript(packet.role,packet.text);
       }else if(packet.type==="audio"){
         playVoiceAudio(packet.data,packet.sample_rate||24000);
       }else if(packet.type==="interrupted"){
         clearVoicePlayback();$("voiceOrb").classList.add("is-active");
       }else if(packet.type==="turn_complete"){
+        flushVoiceTranscript();
         $("voiceOrb").classList.remove("is-speaking");
         setVoiceStatus("СЛУШАЮ","Можешь продолжать разговор.");
       }else if(packet.type==="error"){
@@ -441,7 +456,7 @@ async function startVoice(){
     };
     socket.onerror=()=>toast("Проблема с соединением голосового режима");
     $("voiceTranscript").replaceChildren();
-    addVoiceTranscript("assistant","Соединение установлено. Я слушаю.");
+    voiceTranscriptBuffer={user:"",assistant:""};
   }catch(error){
     if(voiceSocket){try{voiceSocket.close()}catch{}voiceSocket=null}
     await cleanupVoice();
