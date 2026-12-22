@@ -12,7 +12,6 @@ let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let geminiHistory=[];
 let mistralHistory=[];
-let zaiHistory=[];
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
@@ -107,7 +106,7 @@ async function loadHistory(provider=activeProvider){
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
     const loaded=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
-    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded; else if(provider==="zai")zaiHistory=loaded;
+    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded;
     if(activeProvider===provider){history=loaded;drawHistory()}
   }catch(error){
     toast("Не удалось загрузить историю: "+error.message);
@@ -155,21 +154,20 @@ function drawHistory(){
 }
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
-  if(!["gemini","mistral","zai","codex"].includes(provider))return;
+  if(!["gemini","mistral","codex"].includes(provider))return;
   if(activeProvider===provider)return;
   if(activeProvider==="gemini")geminiHistory=history;
   else if(activeProvider==="mistral")mistralHistory=history;
-  else if(activeProvider==="zai")zaiHistory=history;
   else{codexHistory=history;persistCodexHistory()}
   activeProvider=provider;
-  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="zai"?zaiHistory:codexHistory;
+  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:codexHistory;
   if(provider!=="codex"&&!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":provider==="mistral"?"<i></i> MISTRAL · SMALL":provider==="zai"?"<i></i> Z.AI · GLM-5.4":"<i></i> GEMINI · CODING AGENT";
+  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":provider==="mistral"?"<i></i> MISTRAL · SMALL":"<i></i> GEMINI · CODING AGENT";
   $("modelStatus").textContent=provider==="codex"?"CODE":"ONLINE";
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
-  $("attachImage").disabled=provider==="mistral"||provider==="zai";
-  $("attachImage").title=(provider==="mistral"||provider==="zai")?"Вложения пока доступны в Gemini":"Прикрепить фото";
+  $("attachImage").disabled=provider==="mistral";
+  $("attachImage").title=provider==="mistral"?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
 }
@@ -249,7 +247,7 @@ async function sendMessage(value,images=[],editMeta=null){
     else pending.text="Ошибка: "+error.message;
   }
   pending.pending=false;input.disabled=false;send.disabled=false;
-  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="zai")zaiHistory=history;else geminiHistory=history;
+  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;
   drawHistory();input.focus({preventScroll:true});
 }
 $("chatForm").onsubmit=event=>{
@@ -270,7 +268,7 @@ $("clearChat").onclick=async()=>{
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="zai")zaiHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
+    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
