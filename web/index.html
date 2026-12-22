@@ -41,8 +41,20 @@
       <div class="bottom-note"><span class="spark">✦</span><div><b>NEXUS CORE</b><p>Твой цифровой помощник. Умнее процессы, проще решения.</p></div><span class="note-version">BETA 1.0</span></div>
     </section>
     <section class="view" id="view-assistant">
-      <div class="page-intro"><div class="overline"><span class="pink-line"></span> NEURAL INTERFACE</div><h1>NEXUS <em>CORE</em></h1><p>Твой AI-помощник. Обсуждай идеи, задавай вопросы и разбирайся в сложном.</p></div>
-      <div class="chat-card"><div class="chat-top"><div class="core-avatar">✳</div><div><b>NEXUS CORE</b><small><i></i> GEMINI · ONLINE</small></div><button id="clearChat" class="icon-button" title="Очистить чат">↻</button></div><div id="chatMessages" class="chat-messages"><div class="message-row"><div class="message-avatar">N</div><div class="message bot-message">Привет! Я NEXUS CORE. Чем могу помочь?<span class="message-time">СЕЙЧАС</span></div></div></div><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги составить план</button></div><form id="chatForm" class="chat-compose"><input id="chatInput" autocomplete="off" placeholder="Напиши сообщение..." maxlength="8000"><button aria-label="Отправить">↑</button></form><div class="chat-disclaimer">NEXUS может ошибаться. Проверяй важную информацию.</div></div>
+      <div class="chat-card">
+        <div class="chat-top">
+          <button id="chatBack" class="chat-back" aria-label="Назад">←</button>
+          <div class="core-avatar">✳</div>
+          <div class="chat-identity"><b>NEXUS</b><small><i></i> GEMINI · ONLINE</small></div>
+          <button id="clearChat" class="icon-button" title="Очистить чат" aria-label="Очистить чат">↻</button>
+        </div>
+        <div id="chatMessages" class="chat-messages"><div class="message-row"><div class="message-avatar">N</div><div class="message bot-message">Привет! Я NEXUS. Чем могу помочь?</div></div></div>
+        <div class="chat-bottom">
+          <div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги составить план</button></div>
+          <form id="chatForm" class="chat-compose"><input id="chatInput" autocomplete="off" placeholder="Сообщение для NEXUS..." maxlength="8000"><button aria-label="Отправить">↑</button></form>
+          <div class="chat-disclaimer">NEXUS может ошибаться. Проверяй важную информацию.</div>
+        </div>
+      </div>
     </section>
     <section class="view" id="view-tasks">
       <div class="page-intro"><div class="overline"><span class="pink-line"></span> PERSONAL PRODUCTIVITY</div><h1>Мои <em>задачи</em></h1><p>Держи планы под контролем. Маленькие шаги тоже ведут к результату.</p></div>
