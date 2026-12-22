@@ -1,19 +1,128 @@
-const tg=window.Telegram?.WebApp;tg?.ready();tg?.expand();tg?.setHeaderColor?.("#000000");tg?.setBackgroundColor?.("#000000");
-const initData=tg?.initData||"";const $=id=>document.getElementById(id);const read=(k,d=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+k))??d}catch{return d}};
-let tasks=read("tasks"),notes=read("notes"),provider=localStorage.getItem("nexus_provider")||"gemini";const histories={gemini:[],openai:[]};
-const save=()=>{localStorage.setItem("nexus_tasks",JSON.stringify(tasks));localStorage.setItem("nexus_notes",JSON.stringify(notes))};
-function toast(t){const e=$("toast");e.textContent=t;e.classList.add("show");clearTimeout(window.toastTimer);window.toastTimer=setTimeout(()=>e.classList.remove("show"),2200)}
-function go(v){document.querySelectorAll(".view").forEach(e=>e.classList.toggle("active",e.id==="view-"+v));document.querySelectorAll("[data-view]").forEach(e=>e.classList.toggle("active",e.dataset.view===v));document.body.classList.toggle("chat-open",v==="assistant");if(v==="tasks")renderTasks();if(v==="notes")renderNotes();window.scrollTo({top:0,behavior:"smooth"})}
-document.querySelectorAll("[data-view]").forEach(e=>e.addEventListener("click",()=>go(e.dataset.view)));document.querySelectorAll("[data-go]").forEach(e=>e.addEventListener("click",()=>go(e.dataset.go)));$("chatBack").onclick=()=>go("home");
-function renderStats(){$("taskCountLabel").textContent=tasks.length+" задач";$("noteCountLabel").textContent=notes.length+" заметок";$("taskCountLabel2").textContent=tasks.length+" задач";$("noteCountLabel2").textContent=notes.length+" заметок"}
-function renderTasks(){const l=$("taskList");l.replaceChildren();if(!tasks.length)l.innerHTML='<div class="empty-state">Пока задач нет.</div>';tasks.forEach((t,i)=>{const r=document.createElement("div");r.className="entry"+(t.done?" done":"");const c=document.createElement("input");c.type="checkbox";c.checked=t.done;c.onchange=()=>{tasks[i].done=c.checked;save();renderTasks()};const s=document.createElement("span");s.textContent=t.title;const d=document.createElement("button");d.textContent="×";d.onclick=()=>{tasks.splice(i,1);save();renderTasks()};r.append(c,s,d);l.append(r)});renderStats()}
-function renderNotes(){const l=$("noteList");l.replaceChildren();if(!notes.length)l.innerHTML='<div class="empty-state">Здесь появятся твои заметки.</div>';notes.forEach((n,i)=>{const c=document.createElement("article");c.className="note-entry";const b=document.createElement("b");b.textContent=n.title;const p=document.createElement("p");p.textContent=n.body;const d=document.createElement("button");d.textContent="Удалить";d.onclick=()=>{notes.splice(i,1);save();renderNotes()};c.append(b,p,d);l.append(c)});renderStats()}
-$("taskForm").onsubmit=e=>{e.preventDefault();const v=$("taskInput").value.trim();if(!v)return;tasks.unshift({title:v,done:false});$("taskInput").value="";save();renderTasks();toast("Задача добавлена")};
-$("noteForm").onsubmit=e=>{e.preventDefault();const title=$("noteTitle").value.trim(),body=$("noteBody").value.trim();if(!title&&!body)return;notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";save();renderNotes();toast("Заметка сохранена")};
-function drawHistory(){const box=$("chatMessages");box.replaceChildren();const items=histories[provider];if(!items.length){const w=document.createElement("div");w.className="welcome-message";w.innerHTML="<div class='welcome-mark'>N</div><h2>На связи.</h2><p>Выбери модель и начни диалог.</p>";box.append(w);return}items.forEach(x=>{const row=document.createElement("div");row.className="message-row"+(x.from==="user"?" user-row":"");if(x.from!=="user"){const av=document.createElement("div");av.className="message-avatar";av.textContent=provider==="openai"?"O":"N";row.append(av)}const b=document.createElement("div");b.className="message "+(x.from==="user"?"user-message":"bot-message");b.textContent=x.text;row.append(b);box.append(row)});box.scrollTop=box.scrollHeight}
-function addMessage(text,from){histories[provider].push({text,from});drawHistory();return histories[provider].length-1}
-function setProvider(p){provider=p;localStorage.setItem("nexus_provider",p);document.querySelectorAll("[data-provider]").forEach(e=>e.classList.toggle("active",e.dataset.provider===p));$("modelSelect").style.display=p==="openai"?"block":"none";$("modelLabel").textContent=p==="gemini"?"GEMINI · FLASH LITE":"OPENAI · GPT";$("chatInput").placeholder=p==="gemini"?"Сообщение для Gemini...":"Сообщение для OpenAI...";drawHistory()}
-document.querySelectorAll("[data-provider]").forEach(e=>e.addEventListener("click",()=>setProvider(e.dataset.provider)));$("modelSelect").value=localStorage.getItem("nexus_openai_model")||"gpt-6.1-terra";$("modelSelect").onchange=()=>localStorage.setItem("nexus_openai_model",$("modelSelect").value);
-async function sendMessage(text){if(!text.trim())return;const selected=provider;histories[selected].push({text,from:"user"});const waitIndex=histories[selected].push({text:"Думаю…",from:"bot"})-1;if(provider===selected)drawHistory();if(!initData){histories[selected][waitIndex].text="Открой NEXUS через Telegram-бота.";if(provider===selected)drawHistory();return}try{const model=selected==="openai"?$("modelSelect").value:null;const res=await fetch("/api/assistant/chat",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({message:text,provider:selected,model})});const raw=await res.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Ответ сервера не JSON (HTTP "+res.status+")")};if(!res.ok)throw Error(data.detail||"Ошибка HTTP "+res.status);histories[selected][waitIndex].text=data.reply||"Пустой ответ от AI."}catch(err){histories[selected][waitIndex].text="Ошибка: "+err.message}if(provider===selected)drawHistory()}
-$("chatForm").onsubmit=e=>{e.preventDefault();const input=$("chatInput"),v=input.value.trim();if(!v)return;input.value="";sendMessage(v)};$("clearChat").onclick=()=>{histories[provider]=[];drawHistory()};
-document.querySelectorAll(".suggestion").forEach(e=>e.onclick=()=>sendMessage(e.textContent));const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";setProvider(provider);renderStats();renderTasks();renderNotes();
+const tg=window.Telegram?.WebApp;
+tg?.ready();
+tg?.expand();
+tg?.setHeaderColor?.("#000000");
+tg?.setBackgroundColor?.("#000000");
+
+const initData=tg?.initData||"";
+const $=id=>document.getElementById(id);
+const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
+let tasks=read("tasks"),notes=read("notes");
+const history=[];
+const save=()=>{
+  localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
+  localStorage.setItem("nexus_notes",JSON.stringify(notes));
+};
+function toast(message){
+  const el=$("toast");
+  el.textContent=message;
+  el.classList.add("show");
+  clearTimeout(window.nexusToastTimer);
+  window.nexusToastTimer=setTimeout(()=>el.classList.remove("show"),2200);
+}
+function go(view){
+  document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
+  document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
+  document.body.classList.toggle("chat-open",view==="assistant");
+  if(view==="tasks")renderTasks();
+  if(view==="notes")renderNotes();
+  if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
+  window.scrollTo({top:0,behavior:"smooth"});
+}
+document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
+document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
+$("chatBack").onclick=()=>go("home");
+
+function plural(n,one,few,many){
+  const x=n%100, y=n%10;
+  if(x>=11&&x<=14)return many;
+  if(y===1)return one;
+  if(y>=2&&y<=4)return few;
+  return many;
+}
+function renderStats(){
+  $("taskCountLabel").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
+  $("noteCountLabel").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+  $("taskCountLabel2").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
+  $("noteCountLabel2").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+}
+function renderTasks(){
+  const list=$("taskList");list.replaceChildren();
+  if(!tasks.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="Пока задач нет. Добавь первую выше.";list.append(empty)}
+  tasks.forEach((task,index)=>{
+    const row=document.createElement("div");row.className="entry"+(task.done?" done":"");
+    const check=document.createElement("input");check.type="checkbox";check.checked=!!task.done;check.setAttribute("aria-label","Отметить задачу выполненной");
+    check.onchange=()=>{tasks[index].done=check.checked;save();renderTasks()};
+    const title=document.createElement("span");title.textContent=task.title;
+    const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Удалить задачу");
+    remove.onclick=()=>{tasks.splice(index,1);save();renderTasks();toast("Задача удалена")};
+    row.append(check,title,remove);list.append(row);
+  });
+  renderStats();
+}
+function renderNotes(){
+  const list=$("noteList");list.replaceChildren();
+  if(!notes.length){const empty=document.createElement("div");empty.className="empty-state";empty.textContent="Здесь появятся твои заметки.";list.append(empty)}
+  notes.forEach((note,index)=>{
+    const card=document.createElement("article");card.className="note-entry";
+    const title=document.createElement("b");title.textContent=note.title;
+    const body=document.createElement("p");body.textContent=note.body;
+    const remove=document.createElement("button");remove.type="button";remove.textContent="Удалить";
+    remove.onclick=()=>{notes.splice(index,1);save();renderNotes();toast("Заметка удалена")};
+    card.append(title,body,remove);list.append(card);
+  });
+  renderStats();
+}
+$("taskForm").onsubmit=event=>{
+  event.preventDefault();const value=$("taskInput").value.trim();if(!value)return;
+  tasks.unshift({title:value,done:false});$("taskInput").value="";save();renderTasks();toast("Задача добавлена");
+};
+$("noteForm").onsubmit=event=>{
+  event.preventDefault();const title=$("noteTitle").value.trim(),body=$("noteBody").value.trim();
+  if(!title&&!body)return;
+  notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";
+  save();renderNotes();toast("Заметка сохранена");
+};
+function drawHistory(){
+  const box=$("chatMessages");box.replaceChildren();
+  if(!history.length){
+    const welcome=document.createElement("div");welcome.className="welcome-message";
+    welcome.innerHTML="<div class='welcome-mark'>N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p>";
+    box.append(welcome);return;
+  }
+  history.forEach(item=>{
+    const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
+    if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
+    row.append(bubble);box.append(row);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+async function sendMessage(value){
+  const message=value.trim();if(!message)return;
+  const pending={text:"Думаю…",from:"bot",pending:true};
+  history.push({text:message,from:"user"},pending);drawHistory();
+  const input=$("chatInput"),send=$("chatForm").querySelector("button");
+  input.disabled=true;send.disabled=true;
+  if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
+  try{
+    const response=await fetch("/api/assistant/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({message})
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
+    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
+    pending.text=data.reply||"Пустой ответ от Gemini.";
+  }catch(error){pending.text="Ошибка: "+error.message}
+  pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();input.focus({preventScroll:true});
+}
+$("chatForm").onsubmit=event=>{
+  event.preventDefault();const input=$("chatInput"),value=input.value.trim();if(!value)return;
+  input.value="";sendMessage(value);
+};
+$("clearChat").onclick=()=>{history.splice(0,history.length);drawHistory();toast("История очищена")};
+document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
+const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
+renderStats();renderTasks();renderNotes();drawHistory();
