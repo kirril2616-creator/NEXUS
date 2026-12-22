@@ -105,7 +105,7 @@ async function loadHistory(provider=activeProvider){
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    const loaded=(data.messages||[]).map(item=>({text:item.text,from:item.role==="user"?"user":"bot"}));
+    const loaded=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
     if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded;
     if(activeProvider===provider){history=loaded;drawHistory()}
   }catch(error){
@@ -133,16 +133,20 @@ function drawHistory(){
         try{await navigator.clipboard.writeText(item.text);copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}
         catch{const area=document.createElement("textarea");area.value=item.text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();try{document.execCommand("copy");copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}catch{toast("Не удалось скопировать текст")}area.remove()}
       };
-      const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
-      edit.onclick=()=>{
-        const editor=document.createElement("textarea");editor.className="message-editor";editor.value=item.text;
-        const controls=document.createElement("div");controls.className="message-edit-actions";
-        const saveEdit=document.createElement("button");saveEdit.type="button";saveEdit.textContent="Сохранить";
-        saveEdit.onclick=()=>{item.text=editor.value; if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()} drawHistory();toast("Текст изменён")};
-        const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>drawHistory();
-        controls.append(saveEdit,cancel);bubble.replaceChildren(editor,controls);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);
-      };
-      actions.append(copy,edit);wrap.append(actions);
+      actions.append(copy);
+      if(item.from==="user"){
+        const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
+        edit.onclick=()=>{
+          const editor=document.createElement("textarea");editor.className="message-editor";editor.value=item.text;
+          const controls=document.createElement("div");controls.className="message-edit-actions";
+          const saveEdit=document.createElement("button");saveEdit.type="button";saveEdit.textContent="Изменить и отправить";
+          saveEdit.onclick=()=>{const value=editor.value.trim();if(!value){toast("Сообщение не может быть пустым");return}const snapshot=history.slice();history.splice(index);sendMessage(value,[],{index,messageId:item.id,snapshot})};
+          const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>drawHistory();
+          controls.append(saveEdit,cancel);bubble.replaceChildren(editor,controls);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);
+        };
+        actions.append(edit);
+      }
+      wrap.append(actions);
     }
     row.append(wrap);box.append(row);
   });
@@ -208,11 +212,11 @@ $("imageInput").onchange=async event=>{
   }catch(error){toast(error.message)}
   finally{button.disabled=false}
 };
-async function sendMessage(value,images=[]){
+async function sendMessage(value,images=[],editMeta=null){
   const message=value.trim();if(!message&&!images.length)return;
   const displayText=message||"Проанализируй прикреплённое изображение.";
   const pending={text:"Думаю…",from:"bot",pending:true};
-  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview)},pending);drawHistory();
+  if(editMeta)history.splice(editMeta.index);\n  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
   const input=$("chatInput"),send=$("chatForm").querySelector("button");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
@@ -224,12 +228,12 @@ async function sendMessage(value,images=[]){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
+    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");\n    if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
     if(activeProvider==="codex"&&data.changed_files){
       pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
       if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
