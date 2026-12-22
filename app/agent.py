@@ -1,3 +1,4 @@
+import httpx
 from google import genai
 from google.genai import types
 from .config import get_settings
