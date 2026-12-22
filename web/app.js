@@ -538,7 +538,7 @@ $("calendarCancel").onclick=closeCalendarForm;
 $("calendarEventForm").onsubmit=async event=>{
   event.preventDefault();
   const wasEditing=!!editingCalendarEvent;
-  const payload={title:$("calendarEventTitle").value.trim(),description:$("calendarEventDescription").value.trim(),start_at:$("calendarEventDate").value+"T"+$("calendarEventTime").value,end_at:$("calendarEventEnd").value?$("calendarEventDate").value+"T"+$("calendarEventEnd").value:null};
+  const payload={title:$("calendarEventTitle").value.trim(),description:$("calendarEventDescription").value.trim(),start_at:$("calendarEventDate").value+"T"+$("calendarEventTime").value,end_at:$("calendarEventEnd").value?$("calendarEventDate").value+"T"+$("calendarEventEnd").value:null,clear_end:wasEditing&&!$("calendarEventEnd").value};
   try{
     if(editingCalendarEvent)await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"PATCH",body:JSON.stringify(payload)});
     else await calendarRequest("/api/calendar/events",{method:"POST",body:JSON.stringify(payload)});
