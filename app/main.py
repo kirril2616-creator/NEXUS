@@ -424,31 +424,34 @@ async def voice_websocket(websocket: WebSocket):
                             )
 
             async def gemini_to_browser():
-                async for response in session.receive():
-                    content = getattr(response, "server_content", None)
-                    if not content:
-                        continue
-                    input_transcription = getattr(content, "input_transcription", None)
-                    if input_transcription and getattr(input_transcription, "text", ""):
-                        await websocket.send_json({"type": "transcript", "role": "user", "text": input_transcription.text})
-                    output_transcription = getattr(content, "output_transcription", None)
-                    if output_transcription and getattr(output_transcription, "text", ""):
-                        await websocket.send_json({"type": "transcript", "role": "assistant", "text": output_transcription.text})
-                    model_turn = getattr(content, "model_turn", None)
-                    if model_turn:
-                        for part in (getattr(model_turn, "parts", None) or []):
-                            inline_data = getattr(part, "inline_data", None)
-                            if inline_data and getattr(inline_data, "data", None):
-                                raw_audio = inline_data.data
-                                if isinstance(raw_audio, str):
-                                    encoded_audio = raw_audio
-                                else:
-                                    encoded_audio = base64.b64encode(raw_audio).decode("ascii")
-                                await websocket.send_json({"type": "audio", "data": encoded_audio, "sample_rate": 24000})
-                    if getattr(content, "interrupted", False):
-                        await websocket.send_json({"type": "interrupted"})
-                    if getattr(content, "turn_complete", False):
-                        await websocket.send_json({"type": "turn_complete"})
+                # google-genai's session.receive() yields one turn and then ends.
+                # Re-enter it after every turn_complete to keep the Live session open.
+                while True:
+                    async for response in session.receive():
+                        content = getattr(response, "server_content", None)
+                        if not content:
+                            continue
+                        input_transcription = getattr(content, "input_transcription", None)
+                        if input_transcription and getattr(input_transcription, "text", ""):
+                            await websocket.send_json({"type": "transcript", "role": "user", "text": input_transcription.text})
+                        output_transcription = getattr(content, "output_transcription", None)
+                        if output_transcription and getattr(output_transcription, "text", ""):
+                            await websocket.send_json({"type": "transcript", "role": "assistant", "text": output_transcription.text})
+                        model_turn = getattr(content, "model_turn", None)
+                        if model_turn:
+                            for part in (getattr(model_turn, "parts", None) or []):
+                                inline_data = getattr(part, "inline_data", None)
+                                if inline_data and getattr(inline_data, "data", None):
+                                    raw_audio = inline_data.data
+                                    if isinstance(raw_audio, str):
+                                        encoded_audio = raw_audio
+                                    else:
+                                        encoded_audio = base64.b64encode(raw_audio).decode("ascii")
+                                    await websocket.send_json({"type": "audio", "data": encoded_audio, "sample_rate": 24000})
+                        if getattr(content, "interrupted", False):
+                            await websocket.send_json({"type": "interrupted"})
+                        if getattr(content, "turn_complete", False):
+                            await websocket.send_json({"type": "turn_complete"})
 
             incoming = asyncio.create_task(browser_to_gemini())
             outgoing = asyncio.create_task(gemini_to_browser())
