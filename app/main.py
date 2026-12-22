@@ -330,7 +330,8 @@ async def send_generated_image(data: SendGeneratedImageRequest, user: dict = Dep
             detail="Не удалось отправить файл в Telegram. Открой чат с ботом и нажми Start, затем попробуй снова.",
         ) from exc
     return {"ok": True}
-\n@app.get("/health")
+
+@app.get("/health")
 async def health():
     return {
         "status": "online",
