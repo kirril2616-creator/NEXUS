@@ -127,13 +127,14 @@ async def run_codex(
             # The Codex child gets only its API key and basic runtime paths, never the worker token.
             child_env = {
                 "PATH": os.getenv("PATH", ""),
-                "HOME": str(DATA_DIR / "home"),
-                "CODEX_HOME": str(DATA_DIR / "codex-home"),
+                "HOME": str(DATA_DIR / "home" / user_key),
+                "CODEX_HOME": str(DATA_DIR / "codex-home" / user_key),
                 "OPENAI_API_KEY": API_KEY,
                 "LANG": "C.UTF-8",
                 "TERM": "dumb",
             }
             Path(child_env["HOME"]).mkdir(parents=True, exist_ok=True)
+            Path(child_env["CODEX_HOME"]).mkdir(parents=True, exist_ok=True)
             command = [
                 "codex", "exec", "--json", "--sandbox", "workspace-write",
                 data.prompt.strip(),
