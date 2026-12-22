@@ -278,8 +278,20 @@ async def generate_image(data: ImageGenerationRequest, user: dict = Depends(curr
                 headers={"Authorization": f"Bearer {api_key}", "Accept": "image/*"},
             )
         if upstream.status_code >= 400:
-            logger.warning("Pollinations image request failed with HTTP %s", upstream.status_code)
-            raise HTTPException(status_code=502, detail=f"Pollinations вернул ошибку HTTP {upstream.status_code}")
+            # Preserve the provider's diagnostic message without logging request headers or API credentials.
+            try:
+                provider_error = upstream.text[:1200]
+            except Exception:
+                provider_error = "Текст ошибки недоступен"
+            logger.warning(
+                "Pollinations image request failed: HTTP %s; response: %s",
+                upstream.status_code,
+                provider_error,
+            )
+            raise HTTPException(
+                status_code=502,
+                detail=f"Pollinations HTTP {upstream.status_code}: {provider_error}",
+            )
         content_type = upstream.headers.get("content-type", "image/jpeg").split(";")[0]
         if not content_type.startswith("image/"):
             raise HTTPException(status_code=502, detail="Pollinations вернул не изображение")
