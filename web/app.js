@@ -34,7 +34,7 @@ function go(view){
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
   document.body.classList.toggle("chat-open",view==="assistant");
   document.body.classList.toggle("voice-open",view==="voice");
-  if(view==="calendar")loadCalendar();
+  if(view==="calendar"){renderCalendar();loadCalendar();}
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
   if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
@@ -486,25 +486,58 @@ async function loadCalendar(force=false){
   const key=year+"-"+String(month+1).padStart(2,"0");
   const sequence=++calendarLoadSequence;
   const cached=calendarCache.get(key);
-  if(cached){calendarEvents=cached.events;renderCalendar();if(!force&&Date.now()-cached.time<10000)return}
-  if(calendarInFlight.has(key)){try{await calendarInFlight.get(key);const latest=calendarCache.get(key);if(latest&&sequence===calendarLoadSequence){calendarEvents=latest.events;renderCalendar()}}catch{}return}
+  if(cached){
+    calendarEvents=cached.events;
+    renderCalendar();
+    if(!force&&Date.now()-cached.time<10000){setCalendarStatus("");return}
+  }else{
+    calendarEvents=[];
+    renderCalendar();
+  }
+  if(!initData){setCalendarStatus("Открой NEXUS через Telegram.",false);return}
+  setCalendarStatus("Загружаем события…",false);
+  if(calendarInFlight.has(key)){
+    try{
+      await calendarInFlight.get(key);
+      const latest=calendarCache.get(key);
+      if(latest&&sequence===calendarLoadSequence){calendarEvents=latest.events;renderCalendar();setCalendarStatus("")}
+    }catch(error){
+      if(sequence===calendarLoadSequence)setCalendarStatus("Не удалось загрузить события: "+error.message,true);
+    }
+    return;
+  }
   const first=new Date(year,month,1),last=new Date(year,month+1,1);
-  const url="/api/calendar/events?start="+localDate(first)+"T00:00&end="+localDate(last)+"T00:00";
+  const url="/api/calendar/events?start="+encodeURIComponent(localDate(first)+"T00:00")+"&end="+encodeURIComponent(localDate(last)+"T00:00");
   const request=(async()=>{
     const controller=new AbortController();
     const timer=setTimeout(()=>controller.abort(),20000);
     try{
-      const response=await fetch(url,{headers:{"X-Telegram-Init-Data":initData},signal:controller.signal});
-      const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")};
+      const response=await fetch(url,{headers:{"X-Telegram-Init-Data":initData},signal:controller.signal,cache:"no-store"});
+      const raw=await response.text();
+      let data;
+      try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
       if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-      calendarCache.set(key,{events:data.events||[],time:Date.now()});
-      if(sequence===calendarLoadSequence){calendarEvents=data.events||[];renderCalendar()}
+      if(!Array.isArray(data.events))throw Error("В ответе сервера отсутствует список событий");
+      calendarCache.set(key,{events:data.events,time:Date.now()});
+      if(sequence===calendarLoadSequence){calendarEvents=data.events;renderCalendar();setCalendarStatus("")}
     }finally{clearTimeout(timer)}
   })();
   calendarInFlight.set(key,request);
   try{await request}catch(error){
-    if(sequence===calendarLoadSequence)toast(error.name==="AbortError"?"Календарь долго не отвечает. Повтори загрузку.":"Календарь: "+error.message);
-  }finally{calendarInFlight.delete(key)}
+    if(sequence===calendarLoadSequence){
+      const message=error.name==="AbortError"?"Сервер календаря не ответил за 20 секунд.":error.message;
+      setCalendarStatus("Не удалось загрузить календарь: "+message,true);
+    }
+  }finally{
+    if(calendarInFlight.get(key)===request)calendarInFlight.delete(key);
+  }
+}
+function setCalendarStatus(message,retry=false){
+  const status=$("calendarStatus");
+  if(!status)return;
+  status.hidden=!message;
+  status.querySelector("span").textContent=message;
+  status.querySelector("button").hidden=!retry;
 }
 function renderCalendar(){
   const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(calendarMonth);
@@ -548,6 +581,7 @@ function openCalendarForm(event=null){
   $("calendarEventTitle").focus();
 }
 function closeCalendarForm(){$("calendarEventForm").hidden=true;editingCalendarEvent=null}
+$("calendarRetry").onclick=()=>loadCalendar(true);
 $("calendarPrev").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()-1);loadCalendar()};
 $("calendarNext").onclick=()=>{calendarMonth.setMonth(calendarMonth.getMonth()+1);loadCalendar()};
 $("calendarToday").onclick=()=>{calendarMonth=new Date();calendarMonth.setDate(1);calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);loadCalendar()};
