@@ -108,7 +108,7 @@ def calendar_model_request(message: str, local_now: str, events: list[dict]):
         model=settings.gemini_model,
         contents=prompt,
         config=types.GenerateContentConfig(
-            temperature=0.4, max_output_tokens=1500,
+            temperature=0.3, max_output_tokens=850,
             tools=[types.Tool(function_declarations=CALENDAR_FUNCTIONS)],
         ),
     )
@@ -133,6 +133,6 @@ def calendar_model_finish(original_response, results: list[dict]) -> str:
     ]
     response = client.models.generate_content(
         model=settings.gemini_model, contents=contents,
-        config=types.GenerateContentConfig(temperature=0.5, max_output_tokens=1200),
+        config=types.GenerateContentConfig(temperature=0.4, max_output_tokens=650),
     )
     return response.text or "Операция с календарём обработана."
