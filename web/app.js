@@ -487,7 +487,7 @@ async function loadCalendar(force=false){
   const sequence=++calendarLoadSequence;
   const cached=calendarCache.get(key);
   if(cached){calendarEvents=cached.events;renderCalendar();if(!force&&Date.now()-cached.time<45000)return}
-  if(calendarInFlight.has(key)){try{await calendarInFlight.get(key)}catch{}return}
+  if(calendarInFlight.has(key)){try{await calendarInFlight.get(key);const latest=calendarCache.get(key);if(latest&&sequence===calendarLoadSequence){calendarEvents=latest.events;renderCalendar()}}catch{}return}
   const first=new Date(year,month,1),last=new Date(year,month+1,1);
   const url="/api/calendar/events?start="+localDate(first)+"T00:00&end="+localDate(last)+"T00:00";
   const request=(async()=>{
