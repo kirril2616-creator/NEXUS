@@ -473,6 +473,7 @@ async function startVoice(){
 let calendarMonth=new Date();calendarMonth.setDate(1);
 let calendarSelected=new Date();calendarSelected.setHours(0,0,0,0);
 let calendarEvents=[];let editingCalendarEvent=null;
+const calendarCache=new Map();let calendarLoadSequence=0;let calendarInFlight=new Map();
 const localDate=date=>[date.getFullYear(),String(date.getMonth()+1).padStart(2,"0"),String(date.getDate()).padStart(2,"0")].join("-");
 const calendarRequest=async(url,options={})=>{
   if(!initData)throw Error("Открой NEXUS через Telegram");
@@ -480,13 +481,30 @@ const calendarRequest=async(url,options={})=>{
   const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")};
   if(!response.ok)throw Error(data.detail||"HTTP "+response.status);return data;
 };
-async function loadCalendar(){
-  const first=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1);
-  const last=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,1);
-  try{
-    const data=await calendarRequest("/api/calendar/events?start="+localDate(first)+"T00:00&end="+localDate(last)+"T00:00");
-    calendarEvents=data.events||[];renderCalendar();
-  }catch(error){toast("Календарь: "+error.message)}
+async function loadCalendar(force=false){
+  const year=calendarMonth.getFullYear(),month=calendarMonth.getMonth();
+  const key=year+"-"+String(month+1).padStart(2,"0");
+  const sequence=++calendarLoadSequence;
+  const cached=calendarCache.get(key);
+  if(cached){calendarEvents=cached.events;renderCalendar();if(!force&&Date.now()-cached.time<45000)return}
+  if(calendarInFlight.has(key)){try{await calendarInFlight.get(key)}catch{}return}
+  const first=new Date(year,month,1),last=new Date(year,month+1,1);
+  const url="/api/calendar/events?start="+localDate(first)+"T00:00&end="+localDate(last)+"T00:00";
+  const request=(async()=>{
+    const controller=new AbortController();
+    const timer=setTimeout(()=>controller.abort(),20000);
+    try{
+      const response=await fetch(url,{headers:{"X-Telegram-Init-Data":initData},signal:controller.signal});
+      const raw=await response.text();let data;try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")};
+      if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+      calendarCache.set(key,{events:data.events||[],time:Date.now()});
+      if(sequence===calendarLoadSequence){calendarEvents=data.events||[];renderCalendar()}
+    }finally{clearTimeout(timer)}
+  })();
+  calendarInFlight.set(key,request);
+  try{await request}catch(error){
+    if(sequence===calendarLoadSequence)toast(error.name==="AbortError"?"Календарь долго не отвечает. Повтори загрузку.":"Календарь: "+error.message);
+  }finally{calendarInFlight.delete(key)}
 }
 function renderCalendar(){
   const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(calendarMonth);
