@@ -204,3 +204,45 @@ body.chat-open .chat-view{height:100dvh;max-height:100dvh}
 .image-result-actions button{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border:1px solid #555;border-radius:9px;background:#111;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.image-result-actions button:disabled{opacity:.55;cursor:wait}
 .studio-footnote{padding:12px 2px;color:#666;font-size:10px;line-height:1.6}
 @media(max-width:480px){.studio-controls{grid-template-columns:1fr}.image-studio-form{padding:14px}}
+
+/* NEXUS Voice */
+.voice-launch-button{flex:0 0 42px;width:42px;height:42px;border:1px solid #333;border-radius:12px;background:#080808;color:#fff;font-size:22px;transition:all .2s}
+.voice-launch-button:hover{border-color:#888;background:#151515}
+.voice-view{height:100dvh;max-width:900px;margin:0 auto;padding:18px 28px calc(18px + env(safe-area-inset-bottom));display:none;flex-direction:column}
+.voice-view.active{display:flex}
+body.voice-open .topbar{display:none}
+body.voice-open .app-shell{padding:0}
+body.voice-open main{height:100dvh}
+body.voice-open .mobile-nav{display:none}
+.voice-topbar{height:62px;flex:0 0 62px;display:flex;align-items:center;gap:13px;border-bottom:1px solid #222}
+.voice-topbar>div{flex:1}
+.voice-topbar>div b{display:block;font:600 16px var(--display)}
+.voice-status{font-size:9px;font-weight:800;letter-spacing:1.2px;color:#aaa;text-align:right}
+.voice-stage{flex:1;min-height:0;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:22px 0}
+.voice-orb{position:relative;width:190px;height:190px;display:grid;place-items:center;margin-bottom:26px}
+.voice-orb-ring{position:absolute;border:1px solid #333;border-radius:50%;inset:8px;transition:all .35s}
+.ring-two{inset:27px;border-color:#555}
+.voice-orb-core{width:82px;height:82px;display:grid;place-items:center;border:1px solid #777;border-radius:25px;background:#090909;color:#fff;font:700 42px var(--display);box-shadow:0 0 0 10px #ffffff05;transition:all .3s}
+.voice-orb.is-active .ring-one{animation:voicePulse 2.4s ease-in-out infinite;border-color:#777}
+.voice-orb.is-active .ring-two{animation:voicePulse 2.4s ease-in-out infinite .35s;border-color:#aaa}
+.voice-orb.is-speaking .voice-orb-core{box-shadow:0 0 0 17px #ffffff0d,0 0 45px #ffffff20;transform:scale(1.06)}
+@keyframes voicePulse{0%,100%{transform:scale(.94);opacity:.45}50%{transform:scale(1.08);opacity:1}}
+.voice-stage h1{font:600 clamp(35px,7vw,52px)/1.05 var(--display);letter-spacing:-2px;margin:0 0 10px}
+.voice-stage h1 span{color:#777}
+.voice-stage>p{max-width:360px;margin:0;color:#777;font-size:13px;line-height:1.6}
+.voice-transcript{width:min(100%,540px);max-height:24vh;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:20px;text-align:left;scrollbar-width:thin;scrollbar-color:#444 transparent}
+.voice-empty{color:#555;text-align:center;font-size:11px;padding:8px}
+.voice-line{padding:9px 12px;border:1px solid #222;border-radius:11px;background:#080808}
+.voice-line small{font-size:8px;letter-spacing:1.4px;font-weight:800;color:#777}
+.voice-line p{margin:3px 0 0;color:#ddd;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere}
+.voice-line-user{border-color:#383838;background:#101010}
+.voice-actions{display:flex;justify-content:center;gap:10px;flex-wrap:wrap;padding:10px 0}
+.voice-start-button,.voice-stop-button{min-height:50px;padding:0 22px;border-radius:14px;font-size:13px;font-weight:800;transition:all .2s}
+.voice-start-button{border:1px solid #eee;background:#f1f1f1;color:#050505}
+.voice-start-button span{font-size:17px;margin-right:8px}
+.voice-start-button:hover{background:#fff;transform:translateY(-1px)}
+.voice-stop-button{border:1px solid #333;background:#090909;color:#eee}
+.voice-stop-button:disabled{opacity:.4;cursor:not-allowed}
+.voice-note{text-align:center;color:#555;font-size:9px;line-height:1.5;padding:8px 0 2px}
+@media(max-width:650px){.voice-view{padding:12px 16px calc(14px + env(safe-area-inset-bottom))}.voice-orb{width:160px;height:160px;margin-bottom:18px}.voice-orb-core{width:72px;height:72px;font-size:36px}.voice-stage>p{font-size:12px}.voice-transcript{max-height:26vh}}
+
