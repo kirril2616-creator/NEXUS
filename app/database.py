@@ -40,6 +40,12 @@ async def connect(database_url: str) -> None:
             CREATE INDEX IF NOT EXISTS idx_nexus_calendar_user_start
             ON nexus_calendar_events (telegram_user_id, starts_at)
         """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_lightcanvas_usage (
+                usage_date DATE PRIMARY KEY,
+                used INTEGER NOT NULL DEFAULT 0 CHECK (used >= 0 AND used <= 10)
+            )
+        """)
 
 async def close() -> None:
     global _pool
@@ -166,3 +172,40 @@ async def delete_calendar_event(user_id: int, event_id: int) -> bool:
         "DELETE FROM nexus_calendar_events WHERE id = $1 AND telegram_user_id = $2", event_id, user_id
     )
     return result == "DELETE 1"
+
+
+async def get_lightcanvas_usage() -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        SELECT
+            COALESCE(u.used, 0) AS used,
+            ((date_trunc('day', NOW() AT TIME ZONE 'UTC') + INTERVAL '1 day') AT TIME ZONE 'UTC') AS reset_at
+        FROM (SELECT (NOW() AT TIME ZONE 'UTC')::date AS usage_date) d
+        LEFT JOIN nexus_lightcanvas_usage u ON u.usage_date = d.usage_date
+    """)
+    return {"used": int(row["used"]), "remaining": max(0, 10 - int(row["used"])), "reset_at": row["reset_at"]}
+
+
+async def reserve_lightcanvas_image() -> dict | None:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        INSERT INTO nexus_lightcanvas_usage (usage_date, used)
+        VALUES ((NOW() AT TIME ZONE 'UTC')::date, 1)
+        ON CONFLICT (usage_date) DO UPDATE
+        SET used = nexus_lightcanvas_usage.used + 1
+        WHERE nexus_lightcanvas_usage.used < 10
+        RETURNING usage_date, used
+    """)
+    return {"usage_date": row["usage_date"], "used": int(row["used"])} if row else None
+
+
+async def release_lightcanvas_image(usage_date) -> None:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    await _pool.execute("""
+        UPDATE nexus_lightcanvas_usage
+        SET used = GREATEST(used - 1, 0)
+        WHERE usage_date = $1
+    """, usage_date)
