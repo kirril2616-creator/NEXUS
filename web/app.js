@@ -12,6 +12,7 @@ let history=[];
 let geminiHistory=[];
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
+let selectedImages=[];
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
@@ -113,12 +114,14 @@ function drawHistory(){
   history.forEach(item=>{
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
-    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");
+    if(item.text){const text=document.createElement("div");text.textContent=item.text;bubble.append(text)}
+    (item.imagePreviews||[]).forEach(src=>{const image=document.createElement("img");image.src=src;image.alt="Прикреплённое изображение";image.className="message-image";bubble.append(image)});
     row.append(bubble);box.append(row);
   });
   box.scrollTop=box.scrollHeight;
 }
-function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory))}
+function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
   if(provider!=="gemini"&&provider!=="codex")return;
   if(activeProvider===provider)return;
@@ -134,10 +137,51 @@ function switchProvider(provider){
   drawHistory();
 }
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>switchProvider(el.dataset.provider)));
-async function sendMessage(value){
-  const message=value.trim();if(!message)return;
+async function prepareImage(file){
+  if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Поддерживаются JPG, PNG и WebP.");
+  if(file.size>12*1024*1024)throw Error("Исходное фото слишком большое (максимум 12 МБ).");
+  const bitmap=await createImageBitmap(file);
+  const scale=Math.min(1,1600/Math.max(bitmap.width,bitmap.height));
+  const canvas=document.createElement("canvas");
+  canvas.width=Math.max(1,Math.round(bitmap.width*scale));
+  canvas.height=Math.max(1,Math.round(bitmap.height*scale));
+  canvas.getContext("2d").drawImage(bitmap,0,0,canvas.width,canvas.height);
+  bitmap.close();
+  const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/jpeg",0.82));
+  if(!blob)throw Error("Не удалось обработать изображение.");
+  if(blob.size>5*1024*1024)throw Error("Фото после обработки превышает 5 МБ.");
+  const dataUrl=await new Promise((resolve,reject)=>{
+    const reader=new FileReader();reader.onload=()=>resolve(reader.result);reader.onerror=()=>reject(Error("Не удалось прочитать фото."));reader.readAsDataURL(blob);
+  });
+  return {mime_type:"image/jpeg",data:dataUrl.split(",")[1],preview:dataUrl,name:file.name};
+}
+function renderImagePreview(){
+  const box=$("imagePreview");box.replaceChildren();
+  selectedImages.forEach((item,index)=>{
+    const wrap=document.createElement("div");wrap.className="image-preview-item";
+    const image=document.createElement("img");image.src=item.preview;image.alt=item.name;
+    const remove=document.createElement("button");remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","Убрать фото");
+    remove.onclick=()=>{selectedImages.splice(index,1);renderImagePreview()};
+    wrap.append(image,remove);box.append(wrap);
+  });
+  box.classList.toggle("visible",selectedImages.length>0);
+}
+$("attachImage").onclick=()=>$("imageInput").click();
+$("imageInput").onchange=async event=>{
+  const files=Array.from(event.target.files||[]);event.target.value="";
+  if(selectedImages.length+files.length>3){toast("Можно прикрепить не больше 3 фото");return}
+  const button=$("attachImage");button.disabled=true;
+  try{
+    for(const file of files)selectedImages.push(await prepareImage(file));
+    renderImagePreview();
+  }catch(error){toast(error.message)}
+  finally{button.disabled=false}
+};
+async function sendMessage(value,images=[]){
+  const message=value.trim();if(!message&&!images.length)return;
+  const displayText=message||"Проанализируй прикреплённое изображение.";
   const pending={text:"Думаю…",from:"bot",pending:true};
-  history.push({text:message,from:"user"},pending);drawHistory();
+  history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview)},pending);drawHistory();
   const input=$("chatInput"),send=$("chatForm").querySelector("button");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
@@ -148,7 +192,7 @@ async function sendMessage(value){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt}:{message})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{message,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
@@ -166,8 +210,8 @@ async function sendMessage(value){
   drawHistory();input.focus({preventScroll:true});
 }
 $("chatForm").onsubmit=event=>{
-  event.preventDefault();const input=$("chatInput"),value=input.value.trim();if(!value)return;
-  input.value="";sendMessage(value);
+  event.preventDefault();const input=$("chatInput"),value=input.value.trim(),images=selectedImages.slice();if(!value&&!images.length)return;
+  input.value="";selectedImages=[];renderImagePreview();sendMessage(value,images);
 };
 $("clearChat").onclick=async()=>{
   if(activeProvider==="codex"){
