@@ -592,3 +592,9 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
   .model-picker-button{max-width:91px;font-size:9px}
   .voice-launch-button,.clear-button{width:32px;height:32px;flex-basis:32px}
 }
+
+
+/* LightCanvas daily quota */
+.image-quota{margin-top:12px;padding:11px 13px;border:1px solid #405b40;border-radius:12px;background:#111d15;color:#b8c9ad;font-size:12px;font-weight:700;line-height:1.5}
+.image-quota[hidden]{display:none}
+.studio-controls select:disabled{opacity:.65;cursor:not-allowed}
