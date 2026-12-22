@@ -13,6 +13,7 @@ SYSTEM_PROMPT = """Ты NEXUS AI, персональный ИИ-помощник
 def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str | None = None, images: list[tuple[str, bytes]] | None = None) -> str:
     settings = get_settings()
     if provider == "mistral":
+        return "Иди нахуй, плати дань и пользуйся."
         if not settings.mistral_api_key:
             raise RuntimeError("Mistral не подключён. Добавь MISTRAL_API_KEY в переменные окружения Render.")
         if images:
