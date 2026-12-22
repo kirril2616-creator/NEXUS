@@ -52,10 +52,12 @@ function plural(n,one,few,many){
   return many;
 }
 function renderStats(){
-  $("taskCountLabel").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
-  $("noteCountLabel").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
-  $("taskCountLabel2").textContent=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
-  $("noteCountLabel2").textContent=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+  const taskText=tasks.length+" "+plural(tasks.length,"задача","задачи","задач");
+  const noteText=notes.length+" "+plural(notes.length,"заметка","заметки","заметок");
+  if($("taskCountLabel"))$("taskCountLabel").textContent=taskText;
+  if($("noteCountLabel"))$("noteCountLabel").textContent=noteText;
+  if($("taskCountLabel2"))$("taskCountLabel2").textContent=taskText;
+  if($("noteCountLabel2"))$("noteCountLabel2").textContent=noteText;
 }
 function renderTasks(){
   const list=$("taskList");list.replaceChildren();
