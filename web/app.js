@@ -119,13 +119,32 @@ function drawHistory(){
     welcome.innerHTML="<div class='welcome-mark'>N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p>";
     box.append(welcome);return;
   }
-  history.forEach(item=>{
+  history.forEach((item,index)=>{
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
+    const wrap=document.createElement("div");wrap.className="message-wrap";
     const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");
-    if(item.text){const text=document.createElement("div");text.textContent=item.text;bubble.append(text)}
+    const text=document.createElement("div");text.className="message-text";text.textContent=item.text||"";bubble.append(text);
     (item.imagePreviews||[]).forEach(src=>{const image=document.createElement("img");image.src=src;image.alt="Прикреплённое изображение";image.className="message-image";bubble.append(image)});
-    row.append(bubble);box.append(row);
+    wrap.append(bubble);
+    if(!item.pending&&item.text){
+      const actions=document.createElement("div");actions.className="message-actions";
+      const copy=document.createElement("button");copy.type="button";copy.textContent="Копировать";copy.onclick=async()=>{
+        try{await navigator.clipboard.writeText(item.text);copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}
+        catch{const area=document.createElement("textarea");area.value=item.text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();try{document.execCommand("copy");copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}catch{toast("Не удалось скопировать текст")}area.remove()}
+      };
+      const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
+      edit.onclick=()=>{
+        const editor=document.createElement("textarea");editor.className="message-editor";editor.value=item.text;
+        const controls=document.createElement("div");controls.className="message-edit-actions";
+        const saveEdit=document.createElement("button");saveEdit.type="button";saveEdit.textContent="Сохранить";
+        saveEdit.onclick=()=>{item.text=editor.value; if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()} drawHistory();toast("Текст изменён")};
+        const cancel=document.createElement("button");cancel.type="button";cancel.textContent="Отмена";cancel.onclick=()=>drawHistory();
+        controls.append(saveEdit,cancel);bubble.replaceChildren(editor,controls);editor.focus();editor.setSelectionRange(editor.value.length,editor.value.length);
+      };
+      actions.append(copy,edit);wrap.append(actions);
+    }
+    row.append(wrap);box.append(row);
   });
   box.scrollTop=box.scrollHeight;
 }
