@@ -13,7 +13,7 @@ from aiogram.types import Message, Update, InlineKeyboardMarkup, InlineKeyboardB
 from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
-from datetime import datetime
+from datetime import datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
@@ -228,7 +228,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         if data.provider == "gemini" and not images:
             local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
             calendar_start = parse_local_datetime(local_now)
-            calendar_end = calendar_start.replace(day=calendar_start.day) + __import__("datetime").timedelta(days=21)
+            calendar_end = calendar_start + timedelta(days=21)
             calendar_context = await database.list_calendar_events(user["id"], start_at=calendar_start, end_at=calendar_end, limit=20)
             model_response, calls = await asyncio.to_thread(calendar_model_request, conversation, local_now, calendar_context)
             if calls:
