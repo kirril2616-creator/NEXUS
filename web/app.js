@@ -37,7 +37,7 @@ function go(view){
   if(view==="calendar"){renderCalendar();loadCalendar();}
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
-  if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
+  
   window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
@@ -163,8 +163,10 @@ function switchProvider(provider){
   history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:codexHistory;
   if(provider!=="codex"&&!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  $("modelLabel").innerHTML=provider==="gemini"?"<i></i> GEMINI · FLASH LITE":provider==="mistral"?"<i></i> MISTRAL · SMALL":"<i></i> GEMINI · CODING AGENT";
-  $("modelStatus").textContent=provider==="codex"?"CODE":"ONLINE";
+  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",codex:"Coding Agent"};
+  $("modelLabel").textContent=modelNames[provider];
+  $("modelStatus").textContent=provider==="codex"?"● CODE":"● ONLINE";
+  closeModelPicker();
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
   $("attachImage").disabled=provider==="mistral";
   $("attachImage").title=provider==="mistral"?"Вложения пока доступны в Gemini":"Прикрепить фото";
@@ -172,6 +174,21 @@ function switchProvider(provider){
   drawHistory();
 }
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>switchProvider(el.dataset.provider)));
+function openModelPicker(){
+  $("modelPickerMenu").hidden=false;$("modelPickerBackdrop").hidden=false;
+  $("modelPickerButton").setAttribute("aria-expanded","true");
+  requestAnimationFrame(()=>$("modelPickerMenu").classList.add("open"));
+}
+function closeModelPicker(){
+  $("modelPickerMenu")?.classList.remove("open");
+  if($("modelPickerMenu"))$("modelPickerMenu").hidden=true;
+  if($("modelPickerBackdrop"))$("modelPickerBackdrop").hidden=true;
+  $("modelPickerButton")?.setAttribute("aria-expanded","false");
+}
+$("modelPickerButton").onclick=()=>{$("modelPickerMenu").hidden?openModelPicker():closeModelPicker()};
+$("modelPickerClose").onclick=closeModelPicker;
+$("modelPickerBackdrop").onclick=closeModelPicker;
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeModelPicker()});
 async function prepareImage(file){
   if(!["image/jpeg","image/png","image/webp"].includes(file.type))throw Error("Поддерживаются JPG, PNG и WebP.");
   if(file.size>12*1024*1024)throw Error("Исходное фото слишком большое (максимум 12 МБ).");
@@ -248,11 +265,11 @@ async function sendMessage(value,images=[],editMeta=null){
   }
   pending.pending=false;input.disabled=false;send.disabled=false;
   if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else geminiHistory=history;
-  drawHistory();input.focus({preventScroll:true});
+  drawHistory();input.blur();
 }
 $("chatForm").onsubmit=event=>{
   event.preventDefault();const input=$("chatInput"),value=input.value.trim(),images=selectedImages.slice();if(!value&&!images.length)return;
-  input.value="";selectedImages=[];renderImagePreview();sendMessage(value,images);
+  input.value="";selectedImages=[];renderImagePreview();input.blur();sendMessage(value,images);
 };
 $("clearChat").onclick=async()=>{
   if(activeProvider==="codex"){
