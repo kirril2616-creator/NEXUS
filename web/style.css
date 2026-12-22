@@ -467,3 +467,19 @@ body{background:radial-gradient(ellipse at 12% -8%,#1b3b2b55,transparent 36%),ra
   .workspace-card,.view{animation:none!important}
   .workspace-card:hover{transform:none}
 }
+
+/* Voice, calendar and form states */
+.voice-orb{border-color:#496b4b;background:radial-gradient(circle at 35% 28%,#29432d,#101a14 68%);box-shadow:0 0 0 12px #c7f36b08,0 0 55px #9bd45b16;animation:voiceBreathe 4s ease-in-out infinite}
+.voice-orb-core{background:radial-gradient(circle,#c7f36b,#78a94c 58%,#29442d);box-shadow:0 0 35px #c7f36b66}
+@keyframes voiceBreathe{0%,100%{transform:scale(1);box-shadow:0 0 0 12px #c7f36b08,0 0 55px #9bd45b16}50%{transform:scale(1.025);box-shadow:0 0 0 20px #c7f36b05,0 0 75px #9bd45b24}}
+.voice-start-button{border-color:var(--accent);background:var(--accent);color:#172114}
+.voice-stop-button{border-color:#4b6550;background:#17251b;color:#dce8d5}
+.voice-transcript,.voice-note{color:#a0afa1}
+.calendar-day,.calendar-cell{transition:background .2s,border-color .2s,transform .2s}
+.calendar-day:active,.calendar-cell:active{transform:scale(.96)}
+.calendar-status{border-color:#405c42;background:#17251b;color:#d9e7d4}
+.calendar-event{border-radius:13px}
+.calendar-event-form{border-radius:18px}
+.calendar-event-form input:focus,.calendar-event-form textarea:focus{border-color:#89ac64;outline:none;box-shadow:0 0 0 3px #c7f36b12}
+button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+::selection{background:#c7f36b;color:#172114}
