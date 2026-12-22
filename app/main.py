@@ -274,7 +274,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                             answer = "В выбранном диапазоне событий нет."
                         else:
                             lines = [f"• {item['start_at'].replace('T', ' ')} — {item['title']}" for item in result[:12]]
-                            answer = "Твои события:\\n" + "\\n".join(lines)
+                            answer = "Твои события:\n" + "\n".join(lines)
                     else:
                         answer = await asyncio.to_thread(calendar_model_finish, model_response, results)
                 else:
