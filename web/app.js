@@ -234,3 +234,45 @@ $("clearChat").onclick=async()=>{
 document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
 renderStats();renderTasks();renderNotes();loadHistory();
+
+let generatedImageUrl=null;
+$("imageForm").onsubmit=async event=>{
+  event.preventDefault();
+  const prompt=$("imagePrompt").value.trim();
+  if(!prompt)return;
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  const button=$("generateImage"),result=$("imageResult");
+  button.disabled=true;
+  button.innerHTML="<span>◌</span> Генерируем... <b>…</b>";
+  result.innerHTML="<div class='image-result-empty'><span>◌</span><b>Создаём изображение</b><small>Это может занять некоторое время. Не закрывай вкладку.</small></div>";
+  try{
+    const response=await fetch("/api/images/generate",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({prompt,model:$("imageModel").value,aspect_ratio:$("imageRatio").value})
+    });
+    if(!response.ok){
+      const raw=await response.text();let data;
+      try{data=JSON.parse(raw)}catch{data={detail:"Сервер вернул ошибку HTTP "+response.status}}
+      throw Error(data.detail||"Ошибка HTTP "+response.status);
+    }
+    const blob=await response.blob();
+    if(!blob.type.startsWith("image/"))throw Error("Сервис вернул файл неизвестного формата.");
+    if(generatedImageUrl)URL.revokeObjectURL(generatedImageUrl);
+    generatedImageUrl=URL.createObjectURL(blob);
+    result.replaceChildren();
+    const image=document.createElement("img");image.src=generatedImageUrl;image.alt=prompt;
+    const actions=document.createElement("div");actions.className="image-result-actions";
+    const download=document.createElement("a");download.href=generatedImageUrl;download.download="nexus-image-"+Date.now()+"."+((blob.type.split("/")[1]||"jpg").replace("jpeg","jpg"));
+    download.textContent="↓ Скачать изображение";
+    actions.append(download);result.append(image,actions);
+    toast("Изображение готово");
+  }catch(error){
+    result.innerHTML="";
+    const message=document.createElement("div");message.className="image-result-error";message.textContent="Не удалось создать изображение: "+error.message;
+    result.append(message);toast(error.message);
+  }finally{
+    button.disabled=false;
+    button.innerHTML="<span>✳</span> Создать изображение <b>↗</b>";
+  }
+};
