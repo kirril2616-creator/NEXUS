@@ -198,7 +198,7 @@ async def assistant_history(provider: str = "gemini", user: dict = Depends(curre
 
 @app.delete("/api/assistant/history")
 async def clear_assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
-    if provider not in {"gemini", "mistral"}:
+    if provider not in {"gemini", "mistral", "zai"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
