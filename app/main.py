@@ -140,7 +140,7 @@ class ImageAttachment(BaseModel):
     data: str = Field(min_length=1, max_length=7_000_000)
 
 class ChatRequest(BaseModel):
-    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral)$")
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|zai)$")
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     local_now: str = Field(default="", max_length=40)
@@ -189,7 +189,7 @@ def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
 
 @app.get("/api/assistant/history")
 async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
-    if provider not in {"gemini", "mistral"}:
+    if provider not in {"gemini", "mistral", "zai"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
@@ -219,6 +219,8 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Mistral API key is not configured")
     if data.provider == "gemini" and not settings.gemini_api_key:
         raise HTTPException(status_code=503, detail="Gemini API key is not configured")
+    if data.provider == "zai" and not settings.zai_api_key:
+        raise HTTPException(status_code=503, detail="Z.ai API key is not configured")
     if data.edit_message_id is not None:
         full_history = await database.get_history(user["id"], limit=100, provider=data.provider)
         if not any(item["id"] == data.edit_message_id and item["role"] == "user" for item in full_history):
