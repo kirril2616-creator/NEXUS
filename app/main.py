@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
 
 from .agent import ask_nexus
+from . import database
 from .config import get_settings
 from .security import current_user
 
@@ -98,6 +99,11 @@ async def chat_handler(message: Message):
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     global bot
+    if settings.database_url:
+        await database.connect(settings.database_url)
+        logger.info("PostgreSQL chat history connected")
+    else:
+        logger.warning("DATABASE_URL is missing; persistent chat history is disabled")
     if settings.telegram_bot_token:
         bot = Bot(settings.telegram_bot_token)
         public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
@@ -119,22 +125,38 @@ async def lifespan(app: FastAPI):
         await bot.delete_webhook()
         await bot.session.close()
         bot = None
+    await database.close()
 
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
 class ChatRequest(BaseModel):
     message: str = Field(min_length=1, max_length=8000)
 
+@app.get("/api/assistant/history")
+async def assistant_history(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    messages = await database.get_history(user["id"], limit=100)
+    return {"messages": messages}
+
+@app.delete("/api/assistant/history")
+async def clear_assistant_history(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    await database.clear_history(user["id"])
+    return {"ok": True}
+
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not data.message.strip():
         raise HTTPException(status_code=400, detail="Message is empty")
-    history = chat_history.setdefault((user["id"], "gemini"), [])
-    history.append({"role": "user", "text": data.message[:8000]})
-    history[:] = history[-20:]
-    conversation = "\n".join(
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    previous = await database.get_history(user["id"], limit=20)
+    conversation_history = previous + [{"role": "user", "text": data.message[:8000]}]
+    conversation = "\\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
-        for item in history
+        for item in conversation_history
     )
     try:
         answer = await asyncio.to_thread(
@@ -142,16 +164,13 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             conversation,
             {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
         )
+        await database.save_exchange(user["id"], data.message[:8000], answer)
     except Exception as exc:
-        logger.exception("Mini App Gemini request failed")
-        if history and history[-1]["role"] == "user":
-            history.pop()
+        logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
             status_code=502,
-            detail=f"AI provider error ({type(exc).__name__}): {str(exc)[:500]}",
+            detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    history.append({"role": "assistant", "text": answer})
-    history[:] = history[-20:]
     return {"reply": answer, "provider": "gemini"}
 
 @app.get("/health")
