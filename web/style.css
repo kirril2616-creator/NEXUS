@@ -193,14 +193,14 @@ body.chat-open .chat-view{height:100dvh;max-height:100dvh}
 .generate-image-button:hover{background:#fff;transform:translateY(-1px)}
 .generate-image-button:disabled{opacity:.55;cursor:wait;transform:none}
 .generate-image-button span{font-size:17px}.generate-image-button b{margin-left:auto;font-size:18px}
-.image-result{margin-top:18px;min-height:230px;display:flex;align-items:center;justify-content:center;overflow:hidden;border:1px solid #242424;border-radius:15px;background:#050505}
+.image-result{margin-top:18px;min-height:230px;width:100%;display:flex;flex-direction:column;align-items:center;justify-content:center;overflow:hidden;border:1px solid #242424;border-radius:15px;background:#050505}
 .image-result-empty{display:flex;flex-direction:column;align-items:center;gap:9px;padding:30px;text-align:center}
 .image-result-empty>span{font-size:35px;color:#777}
 .image-result-empty b{font-size:13px;color:#bbb}
 .image-result-empty small{font-size:11px;color:#666;line-height:1.6}
-.image-result img{display:block;width:100%;height:auto;max-height:70vh;object-fit:contain}
+.image-result img{display:block;flex:0 1 auto;width:100%;height:auto;max-height:70vh;object-fit:contain;object-position:center center;margin-inline:auto}
 .image-result-error{padding:25px;color:#aaa;text-align:center;font-size:12px;line-height:1.7}
-.image-result-actions{display:flex;justify-content:flex-end;padding:10px;border-top:1px solid #222;width:100%}
-.image-result-actions a{display:inline-flex;padding:9px 13px;border:1px solid #555;border-radius:9px;color:#fff;text-decoration:none;font-size:11px}
+.image-result-actions{display:flex;justify-content:center;align-self:stretch;padding:10px;border-top:1px solid #222;width:100%;box-sizing:border-box}
+.image-result-actions button{display:inline-flex;align-items:center;justify-content:center;padding:10px 16px;border:1px solid #555;border-radius:9px;background:#111;color:#fff;font:inherit;font-size:12px;font-weight:700;cursor:pointer}.image-result-actions button:disabled{opacity:.55;cursor:wait}
 .studio-footnote{padding:12px 2px;color:#666;font-size:10px;line-height:1.6}
 @media(max-width:480px){.studio-controls{grid-template-columns:1fr}.image-studio-form{padding:14px}}
