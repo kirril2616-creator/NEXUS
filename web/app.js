@@ -83,6 +83,23 @@ $("noteForm").onsubmit=event=>{
   notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";
   save();renderNotes();toast("Заметка сохранена");
 };
+async function loadHistory(){
+  if(!initData)return;
+  try{
+    const response=await fetch("/api/assistant/history",{
+      headers:{"X-Telegram-Init-Data":initData}
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
+    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    history.splice(0,history.length,...(data.messages||[]).map(item=>({
+      text:item.text,from:item.role==="user"?"user":"bot"
+    })));
+    drawHistory();
+  }catch(error){
+    toast("Не удалось загрузить историю: "+error.message);
+  }
+}
 function drawHistory(){
   const box=$("chatMessages");box.replaceChildren();
   if(!history.length){
@@ -122,7 +139,21 @@ $("chatForm").onsubmit=event=>{
   event.preventDefault();const input=$("chatInput"),value=input.value.trim();if(!value)return;
   input.value="";sendMessage(value);
 };
-$("clearChat").onclick=()=>{history.splice(0,history.length);drawHistory();toast("История очищена")};
+$("clearChat").onclick=async()=>{
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  const button=$("clearChat");button.disabled=true;
+  try{
+    const response=await fetch("/api/assistant/history",{
+      method:"DELETE",
+      headers:{"X-Telegram-Init-Data":initData}
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
+    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    history.splice(0,history.length);drawHistory();toast("История очищена");
+  }catch(error){toast("Не удалось очистить историю: "+error.message)}
+  finally{button.disabled=false}
+};
 document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
-renderStats();renderTasks();renderNotes();drawHistory();
+renderStats();renderTasks();renderNotes();loadHistory();
