@@ -5,23 +5,25 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#070707">
 <meta name="color-scheme" content="dark">
-<title>NEXUS — Intelligence, in motion</title>
+<title>NEXUS — Black Signal</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=nexus-neo-20261223">
+<link rel="stylesheet" href="/style.css?v=black-signal-20261223">
 </head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" aria-label="Основная навигация">
-    <a class="nav-brand" href="#" data-view="home" aria-label="NEXUS"><span class="brand-symbol">N<span></span></span></a>
+    <a class="nav-brand" href="#" data-view="home" aria-label="NEXUS"><span class="brand-symbol">N<span>•</span></span></a>
     <div class="nav-divider"></div>
-    <button class="active" data-view="home" type="button"><span class="nav-icon">⌂</span><span>Главная</span></button>
-    <button data-view="assistant" type="button"><span class="nav-icon">✳</span><span>AI-чат</span></button>
+    <button class="active" data-view="home" type="button"><span class="nav-icon">⌂</span><span>Обзор</span></button>
+    <button data-view="assistant" type="button"><span class="nav-icon">✳</span><span>Диалог</span></button>
     <button data-view="image-studio" type="button"><span class="nav-icon">▧</span><span>Image Lab</span></button>
     <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
+    <button data-view="tasks" type="button"><span class="nav-icon">☷</span><span>Задачи</span></button>
+    <button data-view="notes" type="button"><span class="nav-icon">⌑</span><span>Заметки</span></button>
     <div class="nav-spacer"></div>
     <button data-view="settings" type="button"><span class="nav-icon">⚙</span><span>Настройки</span></button>
     <div class="nav-bottom-mark"><span></span> CORE ACTIVE</div>
@@ -33,30 +35,44 @@
     </header>
     <main>
       <section class="view active" id="view-home">
-        <div class="home-heading">
-          <div class="home-greeting"><span class="eyebrow-line"></span><span id="homeGreeting">ТВОЁ ПРОСТРАНСТВО</span><span class="greeting-date">NEXUS / 01</span></div>
-          <h1>Привет,<br><em id="homeName">друг</em>.</h1>
-          <p>Твоя персональная AI-среда. Без лишнего шума.</p>
-        </div>
-        <button class="home-ask" data-go="assistant" type="button">
-          <span class="ask-orbit"><span>✳</span></span>
-          <span class="ask-copy"><small>БЫСТРЫЙ ДОСТУП · AI ASSISTANT</small><b>Начать диалог</b><i>Задай вопрос, придумай, создай или собери что-то новое.</i></span>
-          <span class="home-ask-arrow">↗</span>
-        </button>
-        <div class="home-section-head"><div><span class="section-index">01</span><b>ИНСТРУМЕНТЫ</b></div><span>ТВОЯ РАБОЧАЯ СРЕДА</span></div>
-        <div class="home-tools">
-          <button class="home-tool tool-calendar" data-go="calendar" type="button"><span class="home-tool-top"><span class="home-tool-icon">▦</span><span>01 / ORGANIZE</span></span><b>Календарь</b><small>Планы, события и важные даты</small><span class="tool-arrow">↗</span></button>
-          <button class="home-tool tool-image" data-go="image-studio" type="button"><span class="home-tool-top"><span class="home-tool-icon">▧</span><span>02 / CREATE</span></span><b>Image Studio</b><small>Генерация изображений с AI</small><span class="tool-arrow">↗</span></button>
-          <button class="home-tool tool-snake" type="button" onclick="window.location.href='/snake.html'"><span class="home-tool-top"><span class="home-tool-icon">⌁</span><span>03 / RESET</span></span><b>Змейка</b><small>Небольшая пауза для мозга</small><span class="tool-arrow">↗</span></button>
-        </div>
-        <div class="home-lower">
-          <div class="home-recent">
-            <div class="home-section-head"><div><span class="section-index">02</span><b>AI WORKSPACE</b></div><span>МУЛЬТИМОДЕЛЬНЫЙ ДОСТУП</span></div>
-            <button class="home-recent-row" data-go="assistant" type="button"><span class="recent-avatar">N</span><span><b>AI Ассистент</b><small>Gemini · Mistral · Groq · Vaaya · Coding Agent</small></span><span class="recent-chevron">↗</span></button>
+        <div class="home-meta"><span id="homeGreeting">A DIFFERENT KIND OF INTELLIGENCE</span><span>YOUR SPACE · 001</span></div>
+        <div class="home-hero">
+          <div class="home-heading">
+            <div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL AI ENVIRONMENT</div>
+            <h1>Think<br><em>in</em> <span>another</span><br>dimension<span class="hero-period">.</span></h1>
+            <span id="homeName" hidden>друг</span>
+            <p>Одна среда. Несколько моделей.<br>Никаких лишних движений.</p>
+            <button class="hero-cta" data-go="assistant" type="button"><span>ОТКРЫТЬ ДИАЛОГ</span><b>↗</b></button>
           </div>
-          <div class="home-manifesto"><span class="manifesto-mark">N.</span><p>Think beyond<br><em>the ordinary.</em></p><span>BUILT FOR WHAT'S NEXT</span></div>
+          <div class="orbit-stage" aria-label="NEXUS animated core">
+            <div class="orbit-label orbit-label-top">NEXUS CORE <span>01</span></div>
+            <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div>
+            <div class="core"><div class="core-inner">N</div></div>
+            <span class="orbit-point point-a"></span><span class="orbit-point point-b"></span>
+            <div class="orbit-label orbit-label-bottom"><i></i> SYSTEM READY</div>
+            <span class="crosshair cross-a">+</span><span class="crosshair cross-b">+</span>
+          </div>
         </div>
-        <div class="home-footer"><span>NEXUS INTELLIGENCE SYSTEM</span><span>POWERED BY AI <b>●</b></span></div>
+        <div class="command-line">
+          <div class="command-head"><span>01 / COMMAND LINE</span><span>ASK · CREATE · EXPLORE</span></div>
+          <button class="command-open" data-go="assistant" type="button"><span class="command-prompt">↳</span><span>Что будем создавать сегодня?</span><b>↑</b></button>
+          <div class="command-shortcuts">
+            <button data-go="assistant" type="button">✳ <span>Спросить AI</span></button>
+            <button data-go="image-studio" type="button">▧ <span>Создать изображение</span></button>
+            <button data-go="calendar" type="button">▦ <span>Запланировать</span></button>
+            <span class="command-model">MULTI-MODEL ACCESS <i></i></span>
+          </div>
+        </div>
+        <div class="workspace-tools">
+          <div class="section-line"><span>02 / WORKSPACE</span><span>TOOLS AT YOUR DISPOSAL</span></div>
+          <div class="tool-list">
+            <button data-go="assistant" type="button"><span class="tool-number">01</span><span class="tool-name">AI Conversation</span><span class="tool-desc">Gemini · Mistral · Groq · Vaaya · Coding Agent</span><b>↗</b></button>
+            <button data-go="image-studio" type="button"><span class="tool-number">02</span><span class="tool-name">Image Laboratory</span><span class="tool-desc">Идеи, превращённые в изображения</span><b>↗</b></button>
+            <button data-go="calendar" type="button"><span class="tool-number">03</span><span class="tool-name">Personal Calendar</span><span class="tool-desc">События и планы под контролем</span><b>↗</b></button>
+            <button type="button" onclick="window.location.href='/snake.html'"><span class="tool-number">04</span><span class="tool-name">Arcade Break</span><span class="tool-desc">Небольшая передышка</span><b>↗</b></button>
+          </div>
+        </div>
+        <div class="home-footer"><span>BUILT FOR CURIOSITY.</span><span>NEXUS AI <b>—</b> POWERED BY AI</span></div>
       </section>
 
       <section class="view chat-view" id="view-assistant">
@@ -125,5 +141,5 @@
   </div>
 </div>
 <div id="toast" class="toast"></div>
-<script src="/app.js?v=nexus-neo-20261223"></script>
+<script src="/app.js?v=black-signal-20261223"></script>
 </body></html>
