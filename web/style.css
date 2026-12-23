@@ -116,3 +116,9 @@ main{width:min(100%,1500px);margin:0 auto;padding:0 clamp(24px,5vw,72px) 90px}
 }
 @media(max-width:370px){.topbar{padding:0 13px}main{padding-left:13px;padding-right:13px}.home-heading h1{font-size:47px}.model-picker-button{max-width:102px;font-size:8px}.chat-title>b{font-size:13px}.mobile-nav>button{min-width:49px;padding:4px 4px}.mobile-nav>button span:last-child{font-size:7px}.studio-controls{grid-template-columns:1fr}.calendar-cell{height:36px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* Interaction states and generated content */
+.search-pending{position:relative;overflow:hidden}.search-pending:after{content:"";position:absolute;inset:0 auto 0 -45%;width:35%;background:linear-gradient(90deg,transparent,#ffffff0b,transparent);animation:searchSweep 1.5s ease-in-out infinite}
+@keyframes searchSweep{to{left:120%}}
+.image-result-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.image-result-actions button{border:1px solid #444;border-radius:9px;background:#171717;color:#ddd;padding:8px 11px;font-size:10px}.image-result-error{color:#ddd;border:1px solid #493333;background:#1a1010;padding:14px;border-radius:11px;font-size:11px}
+.voice-line{margin:8px 0;color:#bbb}.voice-line.user{color:#fff}.voice-orb.active{box-shadow:0 0 0 14px #ffffff08,0 0 0 32px #ffffff04,0 0 110px #fff3}.voice-orb.active:before{animation-duration:1.2s}.voice-orb.active:after{animation-duration:1.8s}
