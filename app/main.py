@@ -310,6 +310,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                 provider=data.provider,
                 images=images,
                 web_search=data.web_search,
+                search_query=data.message,
             )
         if data.edit_message_id is not None:
             new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
