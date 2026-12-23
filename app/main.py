@@ -135,6 +135,15 @@ async def lifespan(app: FastAPI):
 
 app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
+@app.middleware("http")
+async def disable_static_asset_cache(request: Request, call_next):
+    response = await call_next(request)
+    if request.url.path in {"/", "/index.html", "/app.js", "/style.css"}:
+        response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+        response.headers["Pragma"] = "no-cache"
+        response.headers["Expires"] = "0"
+    return response
+
 class ImageAttachment(BaseModel):
     mime_type: str
     data: str = Field(min_length=1, max_length=7_000_000)
