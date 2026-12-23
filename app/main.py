@@ -216,6 +216,19 @@ async def clear_assistant_history(provider: str = "gemini", user: dict = Depends
     await database.clear_history(user["id"], provider=provider)
     return {"ok": True}
 
+@app.post("/api/assistant/identity")
+async def assistant_identity(data: ChatRequest, user: dict = Depends(current_user)):
+    if data.provider == "vaaya" and data.model not in {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
+        raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
+    try:
+        from .agent import identify_nexus_model
+        result = await asyncio.to_thread(identify_nexus_model, data.provider, data.model)
+        return result
+    except Exception as exc:
+        logger.exception("Model identity check failed")
+        raise HTTPException(status_code=502, detail="Не удалось проверить модель: " + str(exc)[:240])
+
+
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not data.message.strip() and not data.images:
