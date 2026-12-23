@@ -13,6 +13,28 @@ SYSTEM_PROMPT = """Ты NEXUS AI, персональный ИИ-помощник
 
 def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str | None = None, images: list[tuple[str, bytes]] | None = None) -> str:
     settings = get_settings()
+    if provider == "groq":
+        if not settings.groq_api_key:
+            raise RuntimeError("Groq не подключён. Добавь GROQ_API_KEY в переменные окружения Render.")
+        if images:
+            raise RuntimeError("Отправка изображений через Groq пока не поддерживается. Переключись на Gemini.")
+        response = httpx.post(
+            "https://api.groq.com/openai/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.groq_api_key}", "Content-Type": "application/json"},
+            json={
+                "model": model or settings.groq_model,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": message},
+                ],
+                "temperature": 0.7,
+                "max_tokens": 1500,
+            },
+            timeout=90.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return payload["choices"][0]["message"]["content"] or "Groq вернул пустой ответ."
     if provider == "mistral":
         return "Иди нахуй, плати дань и пользуйся."
         if not settings.mistral_api_key:
