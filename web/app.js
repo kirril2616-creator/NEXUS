@@ -15,14 +15,14 @@ let mistralHistory=[];
 let groqHistory=[];
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
-let selectedImages=[];
+let selectedImages=[];\nlet webSearchEnabled=false;
 let voiceSocket=null,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
 let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
 };
-function toast(message){
+function setWebSearch(enabled){\n  webSearchEnabled=!!enabled;\n  const button=$("webSearchButton");\n  button.classList.toggle("active",webSearchEnabled);\n  button.setAttribute("aria-pressed",String(webSearchEnabled));\n  button.setAttribute("aria-label",webSearchEnabled?"Выключить поиск в интернете":"Включить поиск в интернете");\n  button.title=webSearchEnabled?"Поиск включён · нажми, чтобы выключить":"Поиск в интернете";\n  toast(webSearchEnabled?"Поиск в интернете включён":"Поиск в интернете выключен");\n}\n$("webSearchButton").addEventListener("click",()=>setWebSearch(!webSearchEnabled));\nfunction toast(message){
   const el=$("toast");
   el.textContent=message;
   el.classList.add("show");
@@ -172,7 +172,7 @@ function switchProvider(provider){
   closeModelPicker();
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
   $("attachImage").disabled=provider==="mistral"||provider==="groq";
-  $("webSearchToggle").disabled=provider==="codex";
+  $("webSearchButton").disabled=provider==="codex";\n  if(provider==="codex"&&webSearchEnabled)setWebSearch(false);
   $("attachImage").title=(provider==="mistral"||provider==="groq")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
@@ -250,7 +250,7 @@ async function sendMessage(value,images=[],editMeta=null){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:$("webSearchToggle").checked,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
