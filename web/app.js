@@ -13,6 +13,8 @@ let history=[];
 let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
+let vaayaHistory=[];
+let selectedVaayaModel=localStorage.getItem("nexus_vaaya_model")||"deepseek/deepseek-v4.1-flash:free";
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
@@ -119,7 +121,7 @@ async function loadHistory(provider=activeProvider){
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
     const loaded=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
-    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded; else if(provider==="groq")groqHistory=loaded;
+    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded; else if(provider==="groq")groqHistory=loaded; else if(provider==="vaaya")vaayaHistory=loaded;
     if(activeProvider===provider){history=loaded;drawHistory()}
   }catch(error){
     toast("Не удалось загрузить историю: "+error.message);
@@ -167,35 +169,60 @@ function drawHistory(){
 }
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
-  if(!["gemini","mistral","groq","codex"].includes(provider))return;
-  if(activeProvider===provider)return;
+  if(!["gemini","mistral","groq","vaaya","codex"].includes(provider))return;
+  if(activeProvider===provider&&provider!=="vaaya")return;
   if(activeProvider==="gemini")geminiHistory=history;
   else if(activeProvider==="mistral")mistralHistory=history;
   else if(activeProvider==="groq")groqHistory=history;
+  else if(activeProvider==="vaaya")vaayaHistory=history;
   else{codexHistory=history;persistCodexHistory()}
   activeProvider=provider;
-  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:codexHistory;
+  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:provider==="vaaya"?vaayaHistory:codexHistory;
   if(provider!=="codex"&&!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",codex:"Coding Agent"};
+  const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
+  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash"),codex:"Coding Agent"};
   $("modelLabel").textContent=modelNames[provider];
+  document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel));
+  $("vaayaModelChoices").hidden=true;
+  $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(el=>el.hidden=false);
   $("modelStatus").textContent=provider==="codex"?"● CODE":"● ONLINE";
   closeModelPicker();
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
-  $("attachImage").disabled=provider==="mistral"||provider==="groq";
+  $("attachImage").disabled=provider==="mistral"||provider==="groq"||provider==="vaaya";
   $("webSearchButton").disabled=provider==="codex";
   if(provider==="codex"&&webSearchEnabled)setWebSearch(false);
-  $("attachImage").title=(provider==="mistral"||provider==="groq")?"Вложения пока доступны в Gemini":"Прикрепить фото";
+  $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
 }
-document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{switchProvider(el.dataset.provider);closeModelPicker()}));
+document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{
+  if(el.dataset.provider==="vaaya"){
+    $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=true);
+    $("vaayaModelChoices").hidden=false;
+    $("vaayaModelBack").focus();
+    return;
+  }
+  switchProvider(el.dataset.provider);closeModelPicker();
+}));
+document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.addEventListener("click",()=>{
+  selectedVaayaModel=el.dataset.vaayaModel;
+  localStorage.setItem("nexus_vaaya_model",selectedVaayaModel);
+  switchProvider("vaaya");
+  closeModelPicker();
+}));
+$("vaayaModelBack").onclick=()=>{
+  $("vaayaModelChoices").hidden=true;
+  $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=false);
+};
 function openModelPicker(){
   $("modelPickerMenu").hidden=false;$("modelPickerBackdrop").hidden=false;
   $("modelPickerButton").setAttribute("aria-expanded","true");
   requestAnimationFrame(()=>$("modelPickerMenu").classList.add("open"));
 }
 function closeModelPicker(){
+  if($("vaayaModelChoices"))$("vaayaModelChoices").hidden=true;
+  $("modelPickerMenu")?.querySelectorAll("[data-provider]").forEach(item=>item.hidden=false);
   $("modelPickerMenu")?.classList.remove("open");
   if($("modelPickerMenu"))$("modelPickerMenu").hidden=true;
   if($("modelPickerBackdrop"))$("modelPickerBackdrop").hidden=true;
@@ -265,7 +292,7 @@ async function sendMessage(value,images=[],editMeta=null){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,model:provider==="vaaya"?selectedVaayaModel:undefined,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
@@ -284,7 +311,7 @@ async function sendMessage(value,images=[],editMeta=null){
   }
   if(searchTimer)clearInterval(searchTimer);
   pending.pending=false;pending.searching=false;input.disabled=false;send.disabled=false;
-  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else geminiHistory=history;
+  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;
   drawHistory();input.blur();
 }
 $("chatForm").onsubmit=event=>{
