@@ -608,3 +608,31 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 @keyframes searchSpin{0%,100%{transform:rotate(-18deg) scale(1)}50%{transform:rotate(22deg) scale(1.12)}}
 @keyframes searchShimmer{0%,100%{background-position:100% 0}50%{background-position:0 0}}
 @media(prefers-reduced-motion:reduce){.search-pending{animation:none}.search-pending .message-text:before{animation:none}}
+
+
+/* NEXUS monochrome refresh: crisp black, white and animated feedback */
+:root{--accent:#fff;--accent-2:#d8d8d8;--bg:#000;--surface:#080808;--surface-2:#101010;--surface-3:#181818;--line:#303030;--line-soft:#202020;--text:#fff;--muted:#aaa;--dim:#777}
+body{background:#000;color:#fff}
+body:before{content:"";position:fixed;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% -20%,#ffffff12,transparent 55%),linear-gradient(180deg,#080808,#000 65%);opacity:.9}
+.app-shell{isolation:isolate}
+.brand-symbol,.welcome-mark,.orbit-core,.launch-icon,.home-tool-icon,.model-choice-icon,.message-avatar{filter:grayscale(1)}
+.dashboard-intro h1 em,.page-heading h1 span,.home-heading h1 em,.creator-credit b:last-child,.card-meta i,.model-status,#modelStatus,.launch-arrow,.home-tool-icon,.home-ask-icon{color:#fff!important}
+.orbit-core,.main-launch,.workspace-card,.assistant-card,.home-ask,.home-tool-icon,.chat-compose,.bot-message,.model-picker-menu,.model-choice.active,.settings-panel,.image-studio-form,.image-result,.calendar-event-form,.calendar-event,.note-entry,.entry{border-color:#444!important;background-color:#0b0b0b!important}
+.orbit,.orbit-b{border-color:#555!important}.orbit-node,.orbit-core,.card-meta i,.model-picker-dot,.online-dot{background:#fff!important;box-shadow:0 0 12px #ffffff55!important}
+.main-launch:hover,.workspace-card:hover,.home-ask:hover,.home-tool:hover,.suggestion:hover,.model-choice:hover,.back-button:hover,.clear-button:hover{border-color:#fff!important;background-color:#171717!important}
+.web-search-button,.attach-button,.voice-launch-button,.clear-button,.back-button,.model-picker-button,.provider-option,.suggestion,.chat-compose>button[type=submit],.chat-header button{border-color:#555!important;background:#111!important;color:#fff!important;transition:transform .2s ease,border-color .2s ease,background .2s ease,box-shadow .2s ease}
+.web-search-button.active,.provider-option.active,.model-choice.active,.chat-compose>button[type=submit]{border-color:#fff!important;background:#fff!important;color:#000!important;box-shadow:0 0 0 3px #ffffff18,0 0 22px #ffffff20!important}
+button:not(:disabled):active{transform:scale(.94)}
+button:disabled{opacity:.38;cursor:not-allowed}
+.message-row{animation:monoMessageIn .32s cubic-bezier(.16,1,.3,1) both}
+@keyframes monoMessageIn{from{opacity:0;transform:translateY(12px) scale(.985);filter:blur(3px)}to{opacity:1;transform:none;filter:blur(0)}}
+.search-pending{border:1px solid #555!important;border-left:2px solid #fff!important;background:linear-gradient(110deg,#090909,#202020,#090909)!important;background-size:220% 100%!important;animation:monoSearchSweep 2.1s ease-in-out infinite,monoSearchPulse 1.8s ease-in-out infinite alternate}
+.search-pending .message-text{color:#fff!important}
+.search-pending .message-text:before{border-color:#aaa!important;color:#fff!important;box-shadow:0 0 16px #ffffff35!important}
+@keyframes monoSearchSweep{0%{background-position:100% 0}100%{background-position:-100% 0}}
+@keyframes monoSearchPulse{from{box-shadow:0 0 0 0 #ffffff08}to{box-shadow:0 0 22px #ffffff12}}
+.web-search-button.active{animation:monoButtonPulse 1.8s ease-in-out infinite}
+@keyframes monoButtonPulse{0%,100%{box-shadow:0 0 0 0 #ffffff20}50%{box-shadow:0 0 0 5px #ffffff10,0 0 20px #ffffff30}}
+.view.active{animation:monoViewIn .38s cubic-bezier(.16,1,.3,1) both}
+@keyframes monoViewIn{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.message-row,.search-pending,.web-search-button.active,.view.active{animation:none!important}}
