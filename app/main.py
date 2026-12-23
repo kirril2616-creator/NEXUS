@@ -149,7 +149,8 @@ class ImageAttachment(BaseModel):
     data: str = Field(min_length=1, max_length=7_000_000)
 
 class ChatRequest(BaseModel):
-    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq)$")
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
+    model: str | None = Field(default=None, max_length=120)
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     local_now: str = Field(default="", max_length=40)
@@ -199,7 +200,7 @@ def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
 
 @app.get("/api/assistant/history")
 async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
-    if provider not in {"gemini", "mistral", "groq"}:
+    if provider not in {"gemini", "mistral", "groq", "vaaya"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
@@ -231,6 +232,12 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Gemini API key is not configured")
     if data.provider == "groq" and not settings.groq_api_key:
         raise HTTPException(status_code=503, detail="Groq API key is not configured")
+    if data.provider == "vaaya" and not settings.vaaya_api_key:
+        raise HTTPException(status_code=503, detail="Vaaya API key is not configured")
+    if data.provider == "vaaya" and data.model not in {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
+        raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
+    if data.provider == "vaaya" and images:
+        raise HTTPException(status_code=400, detail="Отправка изображений через Vaaya пока не поддерживается. Для фото выбери Gemini.")
     if data.provider == "groq" and images:
         raise HTTPException(status_code=400, detail="Groq пока поддерживает только текстовые сообщения. Для фото выбери Gemini.")
     if data.edit_message_id is not None:
@@ -308,6 +315,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                 conversation,
                 {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
                 provider=data.provider,
+                model=data.model,
                 images=images,
                 web_search=data.web_search,
                 search_query=data.message,
