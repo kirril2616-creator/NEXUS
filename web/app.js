@@ -166,12 +166,13 @@ function switchProvider(provider){
   history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:codexHistory;
   if(provider!=="codex"&&!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · Llama 3.3",codex:"Coding Agent"};
+  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",codex:"Coding Agent"};
   $("modelLabel").textContent=modelNames[provider];
   $("modelStatus").textContent=provider==="codex"?"● CODE":"● ONLINE";
   closeModelPicker();
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
   $("attachImage").disabled=provider==="mistral"||provider==="groq";
+  $("webSearchToggle").disabled=provider==="codex";
   $("attachImage").title=(provider==="mistral"||provider==="groq")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
