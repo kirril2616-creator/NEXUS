@@ -136,7 +136,7 @@ function drawHistory(){
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
     const wrap=document.createElement("div");wrap.className="message-wrap";
-    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message")+(item.searching?" search-pending":"");
     const text=document.createElement("div");text.className="message-text";text.textContent=item.text||"";bubble.append(text);
     (item.imagePreviews||[]).forEach(src=>{const image=document.createElement("img");image.src=src;image.alt="Прикреплённое изображение";image.className="message-image";bubble.append(image)});
     wrap.append(bubble);
@@ -248,12 +248,15 @@ $("imageInput").onchange=async event=>{
 async function sendMessage(value,images=[],editMeta=null){
   const message=value.trim();if(!message&&!images.length)return;
   const displayText=message||"Проанализируй прикреплённое изображение.";
-  const pending={text:"Думаю…",from:"bot",pending:true};
+  const pending={text:webSearchEnabled&&activeProvider!=="codex"?"Ищу, отъебись нахуй, заебал…":"Думаю…",from:"bot",pending:true,searching:webSearchEnabled&&activeProvider!=="codex"};
   if(editMeta)history.splice(editMeta.index);
   history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
   const input=$("chatInput"),send=$("sendMessage");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawHistory();return}
+  const searchPhrases=["Ищу, отъебись нахуй, заебал…","Роюсь в интернете. Не мешай, блядь…","Проверяю источники, секунду…","Собираю факты, а не слухи…","Ещё немного. Интернет, как обычно, тормозит…"];
+  let searchPhraseIndex=0;
+  const searchTimer=pending.searching?setInterval(()=>{searchPhraseIndex=(searchPhraseIndex+1)%searchPhrases.length;pending.text=searchPhrases[searchPhraseIndex];const status=$("chatMessages").querySelector(".message-row:last-child .message-text");if(status&&pending.pending)status.textContent=pending.text},1900):null;
   try{
     const isCodex=activeProvider==="codex";
     const provider=activeProvider;
@@ -294,7 +297,8 @@ Codex завершился с ошибкой (код "+data.exit_code+").";
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
     else pending.text="Ошибка: "+error.message;
   }
-  pending.pending=false;input.disabled=false;send.disabled=false;
+  if(searchTimer)clearInterval(searchTimer);
+  pending.pending=false;pending.searching=false;input.disabled=false;send.disabled=false;
   if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else geminiHistory=history;
   drawHistory();input.blur();
 }
