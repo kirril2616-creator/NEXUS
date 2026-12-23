@@ -260,13 +260,8 @@ async function sendMessage(value,images=[],editMeta=null){
   try{
     const isCodex=activeProvider==="codex";
     const provider=activeProvider;
-    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("
-").slice(-5000):"";
-    const codexPrompt=previousContext?"Previous conversation context:
-"+previousContext+"
-
-Current task:
-"+message:message;
+    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
+    const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
@@ -278,20 +273,10 @@ Current task:
     pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
     if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
     if(activeProvider==="codex"&&data.changed_files){
-      pending.text+="
-
-Изменённые файлы:
-"+data.changed_files;
-      if(data.diff_stat)pending.text+="
-
-"+data.diff_stat;
-      if(data.diff)pending.text+="
-
-DIFF:
-"+data.diff.slice(0,12000);
-      if(data.ok===false)pending.text+="
-
-Codex завершился с ошибкой (код "+data.exit_code+").";
+      pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
+      if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
+      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
+      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
     }
   }catch(error){
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
