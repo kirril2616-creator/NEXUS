@@ -214,3 +214,52 @@ def calendar_model_finish(original_response, results: list[dict]) -> str:
         config=types.GenerateContentConfig(temperature=0.4, max_output_tokens=650),
     )
     return response.text or "Операция с календарём обработана."
+
+
+def identify_nexus_model(provider: str, model: str | None = None) -> dict:
+    """Ask the selected upstream model to self-identify and capture provider metadata separately."""
+    settings = get_settings()
+    probe = (
+        "Это техническая проверка идентичности модели. Ответь кратко в формате: "
+        "'Самоидентификация: <семейство и точное название, если действительно известно>. "
+        "Уверенность: высокая/средняя/низкая. Основание: ...'. "
+        "Не угадывай и не делай вывод о своей модели по названию приложения или провайдера. "
+        "Если точное имя неизвестно, прямо так и напиши."
+    )
+    api_model = None
+    if provider == "gemini":
+        if not settings.gemini_api_key:
+            raise RuntimeError("Gemini API key is not configured")
+        client = genai.Client(api_key=settings.gemini_api_key)
+        response = client.models.generate_content(
+            model=settings.gemini_model, contents=probe,
+            config=types.GenerateContentConfig(temperature=0, max_output_tokens=120),
+        )
+        api_model = getattr(response, "model_version", None)
+        claim = response.text or "Модель не предоставила самоидентификацию."
+        requested = settings.gemini_model
+    else:
+        configs = {
+            "mistral": (settings.mistral_api_key, "https://api.mistral.ai/v1/chat/completions", settings.mistral_model),
+            "groq": (settings.groq_api_key, "https://api.groq.com/openai/v1/chat/completions", settings.groq_model),
+            "vaaya": (settings.vaaya_api_key, "https://vaaya.ai/api/llm/v1/chat/completions", model or "deepseek/deepseek-v4.1-flash:free"),
+        }
+        if provider not in configs:
+            raise RuntimeError("Неизвестный AI-провайдер")
+        api_key, url, configured_model = configs[provider]
+        if not api_key:
+            raise RuntimeError(f"{provider} API key is not configured")
+        requested = configured_model
+        response = httpx.post(
+            url,
+            headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+            json={"model": configured_model, "messages": [{"role": "user", "content": probe}], "temperature": 0, "max_tokens": 120},
+            timeout=45.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        api_model = payload.get("model")
+        claim = payload["choices"][0]["message"].get("content") or "Модель не предоставила самоидентификацию."
+    return {"provider": provider, "requested_model": requested, "api_model": api_model,
+            "self_report": str(claim)[:700],
+            "api_status": "API вернул идентификатор" if api_model else "API не раскрыл фактический идентификатор"}
