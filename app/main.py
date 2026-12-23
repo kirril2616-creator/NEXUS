@@ -154,6 +154,7 @@ class ChatRequest(BaseModel):
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     local_now: str = Field(default="", max_length=40)
     edit_message_id: int | None = Field(default=None, gt=0)
+    web_search: bool = False
 
 class CalendarEventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=180)
@@ -245,7 +246,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         for item in conversation_history
     )
     try:
-        if data.provider == "gemini" and not images:
+        if data.provider == "gemini" and not images and not data.web_search:
             local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
             calendar_start = parse_local_datetime(local_now)
             calendar_end = calendar_start + timedelta(days=21)
@@ -308,6 +309,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                 {"telegram_id": user["id"], "username": user.get("username"), "mode": "Telegram Mini App"},
                 provider=data.provider,
                 images=images,
+                web_search=data.web_search,
             )
         if data.edit_message_id is not None:
             new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
