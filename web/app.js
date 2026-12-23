@@ -54,7 +54,7 @@ function go(view){
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
   
-  window.scrollTo({top:0,behavior:"smooth"});
+  document.querySelector(".workspace")?.scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
