@@ -130,7 +130,7 @@ body.chat-open .chat-view{height:100dvh;max-height:100dvh}
 .image-preview-item{position:relative;flex:0 0 58px;height:58px}
 .image-preview-item img{width:58px;height:58px;object-fit:cover;border-radius:9px;border:1px solid #444}
 .image-preview-item button{position:absolute;right:-5px;top:-5px;width:20px;height:20px;border:1px solid #555;border-radius:50%;background:#111;color:#fff;font-size:14px;line-height:1}
-.web-search-toggle{display:flex;align-items:center;gap:8px;width:max-content;max-width:100%;margin:0 0 9px 3px;color:#aaa;font-size:11px;cursor:pointer;user-select:none}.web-search-toggle input{accent-color:#fff;width:15px;height:15px;margin:0}.web-search-toggle>span{font-size:17px;color:#ddd}.web-search-toggle small{color:#666;font-size:10px;margin-left:2px}
+.web-search-button{width:39px;height:39px;flex:0 0 39px;display:grid;place-items:center;border:1px solid #314b38;border-radius:12px;background:#19291d;color:#c5d7bd;font-size:23px;line-height:1;transition:all .2s}.web-search-button:hover{border-color:#789b5b;background:#203323}.web-search-button.active{border-color:var(--accent);background:#c7f36b;color:#172114;box-shadow:0 0 0 3px #c7f36b18,0 0 18px #c7f36b30}.web-search-button:disabled{opacity:.35;cursor:not-allowed}
 .chat-compose{display:flex;align-items:center;gap:9px;padding:8px;border:1px solid #333;border-radius:15px;background:#080808;transition:border-color .2s,box-shadow .2s}
 .chat-compose:focus-within{border-color:#777;box-shadow:0 0 0 3px #ffffff08}
 .attach-button{flex:0 0 39px;width:39px;height:39px;border:1px solid #292929;border-radius:11px;background:#111;color:#ddd;font-size:22px;line-height:1;transition:background .2s}
@@ -399,7 +399,7 @@ body{background:radial-gradient(ellipse at 12% -8%,#1b3b2b55,transparent 36%),ra
 .suggestion:hover{border-color:#7d9e60;color:var(--accent);background:#17271c}
 .chat-compose{border-color:#3a5540;border-radius:17px;background:#111c15;box-shadow:0 10px 30px #0004}
 .chat-compose:focus-within{border-color:#91b86a;box-shadow:0 0 0 3px #c7f36b13,0 12px 35px #0005}
-.attach-button{border-color:#314b38;background:#19291d;color:#c5d7bd;border-radius:12px}
+.attach-button,.web-search-button{border-color:#314b38;background:#19291d;color:#c5d7bd;border-radius:12px}.web-search-button.active{border-color:var(--accent);background:var(--accent);color:#172114;box-shadow:0 0 0 3px #c7f36b18,0 0 18px #c7f36b30}
 .chat-compose>button[type=submit]{background:var(--accent);color:#152012;border-radius:12px;box-shadow:0 3px 14px #c7f36b24}
 .chat-compose>button[type=submit]:hover{background:#d8ff8a;transform:translateY(-2px)}
 .chat-disclaimer{color:#758579}
