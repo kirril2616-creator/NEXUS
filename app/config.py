@@ -12,6 +12,7 @@ class Settings(BaseSettings):
     mistral_model: str = "mistral-small-latest"
     groq_api_key: str = Field(default="", validation_alias=AliasChoices("GROQ_API_KEY"))
     groq_model: str = "openai/gpt-oss-120b"
+    tavily_api_key: str = Field(default="", validation_alias=AliasChoices("TAVILY_API_KEY"))
     codex_worker_url: str = Field(default="", validation_alias=AliasChoices("CODEX_WORKER_URL", "NEXUS_CODEX_WORKER_URL"))
     codex_worker_token: str = Field(default="", validation_alias=AliasChoices("NEXUS_CODEX_WORKER_TOKEN"))
     allowed_telegram_ids: str = ""
