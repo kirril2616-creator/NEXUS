@@ -1,114 +1,129 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
-<meta name="theme-color" content="#050505"><title>NEXUS — AI workspace</title>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#070707">
+<meta name="color-scheme" content="dark">
+<title>NEXUS — Intelligence, in motion</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&family=Space+Grotesk:wght@500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/style.css?v=nexus-redesign-20261223">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/style.css?v=nexus-neo-20261223">
 </head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
-<header class="topbar">
-<a class="brand" href="#" data-view="home"><span class="brand-symbol">N<span></span></span><span>NEXUS<small>INTELLIGENCE SPACE</small></span></a>
-<div class="top-user"><span class="online-dot"></span><span id="helloName">пользователь</span><span class="user-chevron">⌄</span></div>
-</header>
-<main>
-<section class="view active" id="view-home">
-<div class="home-heading">
-  <div class="home-greeting"><span class="eyebrow-line"></span><span id="homeGreeting">ТВОЁ ПРОСТРАНСТВО</span></div>
-  <h1>Привет, <em id="homeName">друг</em>.</h1>
-  <p>Что будем делать сегодня?</p>
-</div>
-<button class="home-ask" data-go="assistant" type="button"><span class="home-ask-icon">✳</span><span><b>Спросить NEXUS</b><small>Идеи, вопросы, задачи и код</small></span><span class="home-ask-arrow">↗</span></button>
-<div class="home-section-head"><b>ТВОИ ИНСТРУМЕНТЫ</b><span>БЫСТРЫЙ ДОСТУП</span></div>
-<div class="home-tools">
-  <button class="home-tool" data-go="calendar" type="button"><span class="home-tool-icon">▦</span><span><b>Календарь</b><small>События и планы</small></span><span>↗</span></button>
-  <button class="home-tool" data-go="image-studio" type="button"><span class="home-tool-icon">▧</span><span><b>Image Studio</b><small>Создание изображений</small></span><span>↗</span></button>
-  <button class="home-tool" type="button" onclick="window.location.href='/snake.html'"><span class="home-tool-icon">⌁</span><span><b>Змейка</b><small>Небольшая пауза</small></span><span>↗</span></button>
-</div>
-<div class="home-recent">
-  <div class="home-section-head"><b>РАБОТА С AI</b><span>ТВОИ МОДЕЛИ</span></div>
-  <button class="home-recent-row" data-go="assistant" type="button"><span class="recent-avatar">N</span><span><b>AI Ассистент</b><small>Gemini · Mistral · Coding Agent</small></span><span class="recent-chevron">↗</span></button>
-</div>
-<div class="home-footer"><span>NEXUS CORE</span><span>BUILT FOR WHAT'S NEXT <b>●</b></span></div>
-</section>
-<section class="view chat-view" id="view-assistant">
-<div class="chat-header">
-  <button id="chatBack" class="back-button" aria-label="Назад">‹</button>
-  <div class="chat-title"><b>AI Ассистент</b><small>NEXUS · личный диалог</small></div>
-  <div class="chat-header-actions">
-    <button id="modelPickerButton" class="model-picker-button" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-picker-dot"></span><span id="modelLabel">Gemini Flash</span><span class="model-picker-chevron">⌄</span></button>
-    <button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button>
-    <button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button>
+  <aside class="mobile-nav" aria-label="Основная навигация">
+    <a class="nav-brand" href="#" data-view="home" aria-label="NEXUS"><span class="brand-symbol">N<span></span></span></a>
+    <div class="nav-divider"></div>
+    <button class="active" data-view="home" type="button"><span class="nav-icon">⌂</span><span>Главная</span></button>
+    <button data-view="assistant" type="button"><span class="nav-icon">✳</span><span>AI-чат</span></button>
+    <button data-view="image-studio" type="button"><span class="nav-icon">▧</span><span>Image Lab</span></button>
+    <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
+    <div class="nav-spacer"></div>
+    <button data-view="settings" type="button"><span class="nav-icon">⚙</span><span>Настройки</span></button>
+    <div class="nav-bottom-mark"><span></span> CORE ACTIVE</div>
+  </aside>
+  <div class="workspace">
+    <header class="topbar">
+      <a class="brand" href="#" data-view="home"><span class="brand-word">NEXUS<span class="brand-period">.</span></span><span class="brand-caption">PERSONAL INTELLIGENCE</span></a>
+      <div class="topbar-right"><div class="system-state"><i></i><span>СИСТЕМА АКТИВНА</span></div><div class="top-user"><span class="user-avatar">N</span><span id="helloName">пользователь</span><span class="user-chevron">⌄</span></div></div>
+    </header>
+    <main>
+      <section class="view active" id="view-home">
+        <div class="home-heading">
+          <div class="home-greeting"><span class="eyebrow-line"></span><span id="homeGreeting">ТВОЁ ПРОСТРАНСТВО</span><span class="greeting-date">NEXUS / 01</span></div>
+          <h1>Всё начинается<br>с <em>идеи.</em></h1>
+          <p>Твоя персональная AI-среда. Без лишнего шума.</p>
+        </div>
+        <button class="home-ask" data-go="assistant" type="button">
+          <span class="ask-orbit"><span>✳</span></span>
+          <span class="ask-copy"><small>БЫСТРЫЙ ДОСТУП · AI ASSISTANT</small><b>Начать диалог</b><i>Задай вопрос, придумай, создай или собери что-то новое.</i></span>
+          <span class="home-ask-arrow">↗</span>
+        </button>
+        <div class="home-section-head"><div><span class="section-index">01</span><b>ИНСТРУМЕНТЫ</b></div><span>ТВОЯ РАБОЧАЯ СРЕДА</span></div>
+        <div class="home-tools">
+          <button class="home-tool tool-calendar" data-go="calendar" type="button"><span class="home-tool-top"><span class="home-tool-icon">▦</span><span>01 / ORGANIZE</span></span><b>Календарь</b><small>Планы, события и важные даты</small><span class="tool-arrow">↗</span></button>
+          <button class="home-tool tool-image" data-go="image-studio" type="button"><span class="home-tool-top"><span class="home-tool-icon">▧</span><span>02 / CREATE</span></span><b>Image Studio</b><small>Генерация изображений с AI</small><span class="tool-arrow">↗</span></button>
+          <button class="home-tool tool-snake" type="button" onclick="window.location.href='/snake.html'"><span class="home-tool-top"><span class="home-tool-icon">⌁</span><span>03 / RESET</span></span><b>Змейка</b><small>Небольшая пауза для мозга</small><span class="tool-arrow">↗</span></button>
+        </div>
+        <div class="home-lower">
+          <div class="home-recent">
+            <div class="home-section-head"><div><span class="section-index">02</span><b>AI WORKSPACE</b></div><span>МУЛЬТИМОДЕЛЬНЫЙ ДОСТУП</span></div>
+            <button class="home-recent-row" data-go="assistant" type="button"><span class="recent-avatar">N</span><span><b>AI Ассистент</b><small>Gemini · Mistral · Groq · Vaaya · Coding Agent</small></span><span class="recent-chevron">↗</span></button>
+          </div>
+          <div class="home-manifesto"><span class="manifesto-mark">N.</span><p>Think beyond<br><em>the ordinary.</em></p><span>BUILT FOR WHAT'S NEXT</span></div>
+        </div>
+        <div class="home-footer"><span>NEXUS INTELLIGENCE SYSTEM</span><span>POWERED BY AI <b>●</b></span></div>
+      </section>
+
+      <section class="view chat-view" id="view-assistant">
+        <div class="chat-header">
+          <button id="chatBack" class="back-button" aria-label="Назад">‹</button>
+          <div class="chat-title"><span class="chat-title-kicker">NEXUS / CONVERSATION</span><b>AI Ассистент</b><small>Твой интеллектуальный интерфейс</small></div>
+          <div class="chat-header-actions">
+            <button id="modelPickerButton" class="model-picker-button" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-picker-dot"></span><span id="modelLabel">Gemini Flash</span><span class="model-picker-chevron">⌄</span></button>
+            <button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button>
+            <button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button>
+          </div>
+        </div>
+        <div id="modelPickerBackdrop" class="model-picker-backdrop" hidden></div>
+        <div id="modelPickerMenu" class="model-picker-menu" role="dialog" aria-label="Выбор модели" hidden>
+          <div class="model-picker-heading"><span>ВЫБОР МОДЕЛИ</span><button id="modelPickerClose" type="button" aria-label="Закрыть">×</button></div>
+          <button class="model-choice active" type="button" data-provider="gemini"><span class="model-choice-icon">✳</span><span><b>Gemini Flash</b><small>Универсальный AI-помощник</small></span><i>✓</i></button>
+          <button class="model-choice" type="button" data-provider="mistral"><span class="model-choice-icon">M</span><span><b>Mistral Small</b><small>Альтернативный текстовый помощник</small></span><i>✓</i></button>
+          <button class="model-choice" type="button" data-provider="groq"><span class="model-choice-icon">G</span><span><b>Groq · GPT-OSS 120B</b><small>Быстрый текстовый помощник</small></span><i>✓</i></button>
+          <button class="model-choice" type="button" data-provider="vaaya"><span class="model-choice-icon">V</span><span><b>Vaaya</b><small>Выбор одной из бесплатных моделей</small></span><i>›</i></button>
+          <div id="vaayaModelChoices" hidden>
+            <div class="model-picker-heading"><button id="vaayaModelBack" type="button">‹ Назад</button><span>МОДЕЛИ VAAYA</span></div>
+            <button class="model-choice" type="button" data-vaaya-model="deepseek/deepseek-v4.1-flash:free"><span class="model-choice-icon">D</span><span><b>DeepSeek V4.1 Flash</b><small>Быстрая модель</small></span><i>✓</i></button>
+            <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-20b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 20B</b><small>Модель OpenAI</small></span><i>✓</i></button>
+            <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-120b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 120B</b><small>Модель OpenAI</small></span><i>✓</i></button>
+            <button class="model-choice" type="button" data-vaaya-model="google/gemma-4-26b-a4b-it:free"><span class="model-choice-icon">G</span><span><b>Gemma 4 26B</b><small>Модель Google</small></span><i>✓</i></button>
+          </div>
+          <button class="model-choice" type="button" data-provider="codex"><span class="model-choice-icon">⌘</span><span><b>Coding Agent</b><small>Работа с кодом и файлами проекта</small></span><i>✓</i></button>
+          <div class="model-picker-foot">История диалогов у каждой модели отдельная</div>
+        </div>
+        <div class="model-status-line"><span id="modelStatus">● ONLINE</span><span>Ответы сохраняются автоматически</span></div>
+        <div id="chatMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark">N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p></div></div>
+        <div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button><button class="suggestion">Составь план</button></div><div id="imagePreview" class="image-preview" aria-live="polite"></div><form id="chatForm" class="chat-compose"><button id="attachImage" class="attach-button" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><button id="webSearchButton" class="web-search-button" type="button" aria-label="Включить поиск в интернете" aria-pressed="false" title="Поиск в интернете">⌕</button><input id="chatInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Напиши сообщение..." maxlength="8000"><button id="sendMessage" type="submit" aria-label="Отправить">↑</button></form><div class="chat-disclaimer">JPG, PNG или WebP · до 3 фото · Ответы ИИ могут содержать ошибки</div></div>
+      </section>
+
+      <section class="view voice-view" id="view-voice">
+        <div class="voice-topbar"><button id="voiceBack" class="back-button" type="button" aria-label="Назад">‹</button><div><span class="chat-title-kicker">NEXUS / LIVE SESSION</span><b>Голосовой диалог</b></div><span id="voiceStatus" class="voice-status">НЕ ПОДКЛЮЧЕНО</span></div>
+        <div class="voice-stage"><div id="voiceOrb" class="voice-orb" aria-label="Голосовой индикатор"><div class="voice-orb-core"><span></span></div></div><p id="voiceHint">Начни разговор. NEXUS будет слушать и отвечать голосом.</p><div id="voiceTranscript" class="voice-transcript" aria-live="polite"><div class="voice-empty">Текст разговора появится здесь</div></div></div>
+        <div class="voice-actions"><button id="voiceStart" class="voice-start-button" type="button"><span>◉</span> Начать разговор</button><button id="voiceStop" class="voice-stop-button" type="button" disabled>Завершить разговор</button></div>
+        <div class="voice-note">Микрофон работает только во время сеанса. Аудио отправляется в Google Gemini; на бесплатном тарифе Google может использовать содержимое для улучшения продуктов. Не произноси пароли и личные данные.</div>
+      </section>
+
+      <section class="view content-view image-studio-view" id="view-image-studio">
+        <div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> MULTI-MODEL / IMAGE LAB</div><h1>Image Studio<span>.</span></h1><p>Превращай описание в изображение.</p></div>
+        <div class="studio-layout"><form id="imageForm" class="image-studio-form">
+          <label class="studio-label" for="imagePrompt">ОПИШИ ИЗОБРАЖЕНИЕ</label>
+          <textarea id="imagePrompt" maxlength="2000" placeholder="Например: футуристичный город ночью, минимализм, кинематографичный свет..." required></textarea>
+          <div class="studio-controls"><label><span>МОДЕЛЬ</span><select id="imageModel"><option value="black-forest-labs/flux.1-schnell">Flux Schnell · быстро</option><option value="lightcanvasai/z-image-turbo">LightCanvas AI · 10 в день</option></select></label><label><span>ФОРМАТ</span><select id="imageRatio"><option value="1:1">Квадрат · 1:1</option><option value="3:2">Альбом · 3:2</option><option value="2:3">Портрет · 2:3</option><option value="16:9">Широкий · 16:9</option><option value="9:16">Вертикальный · 9:16</option></select></label></div>
+          <div id="imageQuota" class="image-quota" hidden aria-live="polite"></div>
+          <button id="generateImage" class="generate-image-button" type="submit"><span>✳</span> Создать изображение <b>↗</b></button>
+        </form><div id="imageResult" class="image-result"><div class="image-result-empty"><span>▧</span><b>Твоё изображение появится здесь</b><small>Выбери модель, задай описание и запусти генерацию.</small></div></div></div>
+        <div class="studio-footnote">LightCanvas: 10 стандартных изображений в сутки. Сброс в 00:00 UTC.</div>
+      </section>
+
+      <section class="view content-view calendar-view" id="view-calendar">
+        <div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Календарь<span>.</span></h1><p>Планы, встречи и важные даты в одном месте.</p></div>
+        <div class="calendar-layout"><div class="calendar-main"><div class="calendar-toolbar"><button id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><h2 id="calendarMonth">Месяц</h2><button id="calendarNext" type="button" aria-label="Следующий месяц">›</button><button id="calendarToday" class="calendar-today" type="button">Сегодня</button></div><div class="calendar-weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div><div id="calendarGrid" class="calendar-grid"></div></div>
+        <div class="calendar-side"><div id="calendarStatus" class="calendar-status" hidden><span></span><button id="calendarRetry" type="button" hidden>Повторить</button></div><div class="calendar-day-heading"><b id="calendarSelectedDate">Выбери день</b><button id="calendarAdd" type="button">＋ Событие</button></div><div id="calendarDayEvents" class="calendar-events"></div></div></div>
+        <form id="calendarEventForm" class="calendar-event-form" hidden><div class="calendar-form-heading"><b id="calendarFormTitle">Новое событие</b><button id="calendarCancel" type="button" aria-label="Закрыть">×</button></div><input id="calendarEventTitle" placeholder="Название события" maxlength="180" required><div class="calendar-form-row"><label>Дата<input id="calendarEventDate" type="date" required></label><label>Начало<input id="calendarEventTime" type="time" value="12:00" required></label></div><div class="calendar-form-row"><label>Окончание<input id="calendarEventEnd" type="time"></label></div><textarea id="calendarEventDescription" placeholder="Описание (необязательно)" maxlength="2000"></textarea><div class="calendar-form-actions"><button type="submit">Сохранить</button><button id="calendarDelete" type="button" hidden>Удалить</button></div></form>
+        <div class="calendar-hint">Можно управлять календарём и через Gemini: «Запиши встречу завтра в 15:00».</div>
+      </section>
+
+      <section class="view content-view" id="view-tasks"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Мои задачи<span>.</span></h1><p>Маленькие шаги. Большие результаты.</p></div><form id="taskForm" class="simple-form"><input id="taskInput" placeholder="Добавить новую задачу..." maxlength="180"><button aria-label="Добавить задачу">＋</button></form><div class="list-meta"><b>ТВОЙ СПИСОК</b><span id="taskCountLabel2">0 задач</span></div><div id="taskList" class="entry-list"></div></section>
+      <section class="view content-view" id="view-notes"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> QUICK CAPTURE</div><h1>Заметки<span>.</span></h1><p>Сохраняй идеи, пока они не улетели.</p></div><form id="noteForm" class="note-form"><input id="noteTitle" placeholder="Заголовок заметки" maxlength="100"><textarea id="noteBody" placeholder="Запиши свою мысль..." maxlength="3000"></textarea><button>Сохранить заметку <span>↗</span></button></form><div class="list-meta"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel2">0 заметок</span></div><div id="noteList" class="notes-grid"></div></section>
+      <section class="view content-view" id="view-settings"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PREFERENCES</div><h1>Настройки<span>.</span></h1><p>Твоё пространство NEXUS.</p></div><div class="settings-panel"><div class="settings-row"><span>Визуальная тема</span><b>MONOCHROME / OBSIDIAN</b></div><div class="settings-row"><span>AI-провайдер</span><b>GEMINI · MULTI-MODEL</b></div><div class="settings-row"><span>Версия</span><b>3.0 · NEXUS</b></div></div></section>
+    </main>
   </div>
 </div>
-<div id="modelPickerBackdrop" class="model-picker-backdrop" hidden></div>
-<div id="modelPickerMenu" class="model-picker-menu" role="dialog" aria-label="Выбор модели" hidden>
-  <div class="model-picker-heading"><span>ВЫБОР МОДЕЛИ</span><button id="modelPickerClose" type="button" aria-label="Закрыть">×</button></div>
-  <button class="model-choice active" type="button" data-provider="gemini"><span class="model-choice-icon">✳</span><span><b>Gemini Flash</b><small>Универсальный AI-помощник</small></span><i>✓</i></button>
-  <button class="model-choice" type="button" data-provider="mistral"><span class="model-choice-icon">M</span><span><b>Mistral Small</b><small>Альтернативный текстовый помощник</small></span><i>✓</i></button>
-  <button class="model-choice" type="button" data-provider="groq"><span class="model-choice-icon">G</span><span><b>Groq · GPT-OSS 120B</b><small>Быстрый текстовый помощник</small></span><i>✓</i></button>
-  <button class="model-choice" type="button" data-provider="vaaya"><span class="model-choice-icon">V</span><span><b>Vaaya</b><small>Выбор одной из бесплатных моделей</small></span><i>›</i></button>
-  <div id="vaayaModelChoices" hidden>
-    <div class="model-picker-heading"><button id="vaayaModelBack" type="button">‹ Назад</button><span>МОДЕЛИ VAAYA</span></div>
-    <button class="model-choice" type="button" data-vaaya-model="deepseek/deepseek-v4.1-flash:free"><span class="model-choice-icon">D</span><span><b>DeepSeek V4.1 Flash</b><small>Быстрая модель</small></span><i>✓</i></button>
-    <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-20b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 20B</b><small>Модель OpenAI</small></span><i>✓</i></button>
-    <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-120b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 120B</b><small>Модель OpenAI</small></span><i>✓</i></button>
-    <button class="model-choice" type="button" data-vaaya-model="google/gemma-4-26b-a4b-it:free"><span class="model-choice-icon">G</span><span><b>Gemma 4 26B</b><small>Модель Google</small></span><i>✓</i></button>
-  </div>
-  <button class="model-choice" type="button" data-provider="codex"><span class="model-choice-icon">⌘</span><span><b>Coding Agent</b><small>Работа с кодом и файлами проекта</small></span><i>✓</i></button>
-  <div class="model-picker-foot">История диалогов у каждой модели отдельная</div>
-</div>
-<div class="model-status-line"><span id="modelStatus">● ONLINE</span><span>Ответы сохраняются автоматически</span></div>
-<div id="chatMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark">N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p></div></div>
-<div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button><button class="suggestion">Составь план</button></div><div id="imagePreview" class="image-preview" aria-live="polite"></div><form id="chatForm" class="chat-compose"><button id="attachImage" class="attach-button" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><button id="webSearchButton" class="web-search-button" type="button" aria-label="Включить поиск в интернете" aria-pressed="false" title="Поиск в интернете">⌕</button><input id="chatInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Напиши сообщение..." maxlength="8000"><button id="sendMessage" type="submit" aria-label="Отправить">↑</button></form><div class="chat-disclaimer">JPG, PNG или WebP · до 3 фото · Ответы ИИ могут содержать ошибки</div></div>
-</section>
-<section class="view voice-view" id="view-voice">
-<div class="voice-topbar"><button id="voiceBack" class="back-button" type="button" aria-label="Назад">‹</button><div><span class="chat-title-kicker">NEXUS / LIVE SESSION</span><b>Голосовой диалог</b></div><span id="voiceStatus" class="voice-status">НЕ ПОДКЛЮЧЕНО</span></div>
-<div class="voice-stage"><div id="voiceOrb" class="voice-orb" aria-label="Голосовой индикатор"><div class="voice-orb-core"><span></span></div></div><p id="voiceHint">Начни разговор. NEXUS будет слушать и отвечать голосом.</p><div id="voiceTranscript" class="voice-transcript" aria-live="polite"><div class="voice-empty">Текст разговора появится здесь</div></div></div>
-<div class="voice-actions"><button id="voiceStart" class="voice-start-button" type="button"><span>◉</span> Начать разговор</button><button id="voiceStop" class="voice-stop-button" type="button" disabled>Завершить разговор</button></div>
-<div class="voice-note">Микрофон работает только во время сеанса. Аудио отправляется в Google Gemini; на бесплатном тарифе Google может использовать содержимое для улучшения продуктов. Не произноси пароли и личные данные.</div>
-</section>
-<section class="view content-view image-studio-view" id="view-image-studio">
-<div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> MULTI-MODEL / IMAGE LAB</div><h1>Image Studio<span>.</span></h1><p>Превращай описание в изображение.</p></div>
-<form id="imageForm" class="image-studio-form">
-<label class="studio-label" for="imagePrompt">ОПИШИ ИЗОБРАЖЕНИЕ</label>
-<textarea id="imagePrompt" maxlength="2000" placeholder="Например: футуристичный город ночью, минимализм, кинематографичный свет..." required></textarea>
-<div class="studio-controls">
-<label><span>МОДЕЛЬ</span><select id="imageModel"><option value="black-forest-labs/flux.1-schnell">Flux Schnell · быстро</option><option value="lightcanvasai/z-image-turbo">LightCanvas AI · 10 в день</option></select></label>
-<label><span>ФОРМАТ</span><select id="imageRatio"><option value="1:1">Квадрат · 1:1</option><option value="3:2">Альбом · 3:2</option><option value="2:3">Портрет · 2:3</option><option value="16:9">Широкий · 16:9</option><option value="9:16">Вертикальный · 9:16</option></select></label>
-</div>
-<div id="imageQuota" class="image-quota" hidden aria-live="polite"></div>
-<button id="generateImage" class="generate-image-button" type="submit"><span>✳</span> Создать изображение <b>↗</b></button>
-</form>
-<div id="imageResult" class="image-result"><div class="image-result-empty"><span>▧</span><b>Твоё изображение появится здесь</b><small>Выбери модель, задай описание и запусти генерацию.</small></div></div>
-<div class="studio-footnote">LightCanvas: 10 стандартных изображений в сутки. Сброс в 00:00 UTC.</div>
-</section>
-<section class="view content-view calendar-view" id="view-calendar">
-<div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Календарь<span>.</span></h1><p>Планы, встречи и важные даты в одном месте.</p></div>
-<div class="calendar-toolbar"><button id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><h2 id="calendarMonth">Месяц</h2><button id="calendarNext" type="button" aria-label="Следующий месяц">›</button><button id="calendarToday" class="calendar-today" type="button">Сегодня</button></div>
-<div class="calendar-weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div>
-<div id="calendarGrid" class="calendar-grid"></div>
-<div id="calendarStatus" class="calendar-status" hidden><span></span><button id="calendarRetry" type="button" hidden>Повторить</button></div>
-<div class="calendar-day-heading"><b id="calendarSelectedDate">Выбери день</b><button id="calendarAdd" type="button">＋ Событие</button></div>
-<div id="calendarDayEvents" class="calendar-events"></div>
-<form id="calendarEventForm" class="calendar-event-form" hidden>
-<div class="calendar-form-heading"><b id="calendarFormTitle">Новое событие</b><button id="calendarCancel" type="button" aria-label="Закрыть">×</button></div>
-<input id="calendarEventTitle" placeholder="Название события" maxlength="180" required>
-<div class="calendar-form-row"><label>Дата<input id="calendarEventDate" type="date" required></label><label>Начало<input id="calendarEventTime" type="time" value="12:00" required></label></div>
-<div class="calendar-form-row"><label>Окончание<input id="calendarEventEnd" type="time"></label></div>
-<textarea id="calendarEventDescription" placeholder="Описание (необязательно)" maxlength="2000"></textarea>
-<div class="calendar-form-actions"><button type="submit">Сохранить</button><button id="calendarDelete" type="button" hidden>Удалить</button></div>
-</form>
-<div class="calendar-hint">Можно управлять календарём и через Gemini: «Запиши встречу завтра в 15:00».</div>
-</section>
-<section class="view content-view" id="view-tasks"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Мои задачи<span>.</span></h1><p>Маленькие шаги. Большие результаты.</p></div><form id="taskForm" class="simple-form"><input id="taskInput" placeholder="Добавить новую задачу..." maxlength="180"><button aria-label="Добавить задачу">＋</button></form><div class="list-meta"><b>ТВОЙ СПИСОК</b><span id="taskCountLabel2">0 задач</span></div><div id="taskList" class="entry-list"></div></section>
-<section class="view content-view" id="view-notes"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> QUICK CAPTURE</div><h1>Заметки<span>.</span></h1><p>Сохраняй идеи, пока они не улетели.</p></div><form id="noteForm" class="note-form"><input id="noteTitle" placeholder="Заголовок заметки" maxlength="100"><textarea id="noteBody" placeholder="Запиши свою мысль..." maxlength="3000"></textarea><button>Сохранить заметку <span>↗</span></button></form><div class="list-meta"><b>СОХРАНЁННОЕ</b><span id="noteCountLabel2">0 заметок</span></div><div id="noteList" class="notes-grid"></div></section>
-<section class="view content-view" id="view-settings"><div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PREFERENCES</div><h1>Настройки<span>.</span></h1><p>Твоё пространство NEXUS.</p></div><div class="settings-panel"><div class="settings-row"><span>Визуальная тема</span><b>OBSIDIAN / LIME</b></div><div class="settings-row"><span>AI-провайдер</span><b>GEMINI</b></div><div class="settings-row"><span>Версия</span><b>2.3 · NEXUS</b></div></div></section>
-</main>
-<nav class="mobile-nav"><button class="active" data-view="home"><span>⌂</span>Главная</button><button data-view="assistant"><span>✳</span>AI</button><button data-view="image-studio"><span>▧</span>Image</button><button data-view="calendar"><span>▦</span>Календарь</button><button data-view="settings"><span>⚙</span>Ещё</button></nav>
-</div><div id="toast" class="toast"></div><script src="/app.js?v=nexus-redesign-20261223"></script>
+<div id="toast" class="toast"></div>
+<script src="/app.js?v=nexus-neo-20261223"></script>
 </body></html>
