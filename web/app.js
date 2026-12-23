@@ -15,14 +15,25 @@ let mistralHistory=[];
 let groqHistory=[];
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
-let selectedImages=[];\nlet webSearchEnabled=false;
+let selectedImages=[];
+let webSearchEnabled=false;
 let voiceSocket=null,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
 let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
 };
-function setWebSearch(enabled){\n  webSearchEnabled=!!enabled;\n  const button=$("webSearchButton");\n  button.classList.toggle("active",webSearchEnabled);\n  button.setAttribute("aria-pressed",String(webSearchEnabled));\n  button.setAttribute("aria-label",webSearchEnabled?"Выключить поиск в интернете":"Включить поиск в интернете");\n  button.title=webSearchEnabled?"Поиск включён · нажми, чтобы выключить":"Поиск в интернете";\n  toast(webSearchEnabled?"Поиск в интернете включён":"Поиск в интернете выключен");\n}\n$("webSearchButton").addEventListener("click",()=>setWebSearch(!webSearchEnabled));\nfunction toast(message){
+function setWebSearch(enabled){
+  webSearchEnabled=!!enabled;
+  const button=$("webSearchButton");
+  button.classList.toggle("active",webSearchEnabled);
+  button.setAttribute("aria-pressed",String(webSearchEnabled));
+  button.setAttribute("aria-label",webSearchEnabled?"Выключить поиск в интернете":"Включить поиск в интернете");
+  button.title=webSearchEnabled?"Поиск включён · нажми, чтобы выключить":"Поиск в интернете";
+  toast(webSearchEnabled?"Поиск в интернете включён":"Поиск в интернете выключен");
+}
+$("webSearchButton").addEventListener("click",()=>setWebSearch(!webSearchEnabled));
+function toast(message){
   const el=$("toast");
   el.textContent=message;
   el.classList.add("show");
@@ -172,7 +183,8 @@ function switchProvider(provider){
   closeModelPicker();
   $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
   $("attachImage").disabled=provider==="mistral"||provider==="groq";
-  $("webSearchButton").disabled=provider==="codex";\n  if(provider==="codex"&&webSearchEnabled)setWebSearch(false);
+  $("webSearchButton").disabled=provider==="codex";
+  if(provider==="codex"&&webSearchEnabled)setWebSearch(false);
   $("attachImage").title=(provider==="mistral"||provider==="groq")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
@@ -245,8 +257,13 @@ async function sendMessage(value,images=[],editMeta=null){
   try{
     const isCodex=activeProvider==="codex";
     const provider=activeProvider;
-    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
-    const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
+    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("
+").slice(-5000):"";
+    const codexPrompt=previousContext?"Previous conversation context:
+"+previousContext+"
+
+Current task:
+"+message:message;
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
@@ -258,10 +275,20 @@ async function sendMessage(value,images=[],editMeta=null){
     pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
     if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
     if(activeProvider==="codex"&&data.changed_files){
-      pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
-      if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
-      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
-      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
+      pending.text+="
+
+Изменённые файлы:
+"+data.changed_files;
+      if(data.diff_stat)pending.text+="
+
+"+data.diff_stat;
+      if(data.diff)pending.text+="
+
+DIFF:
+"+data.diff.slice(0,12000);
+      if(data.ok===false)pending.text+="
+
+Codex завершился с ошибкой (код "+data.exit_code+").";
     }
   }catch(error){
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
