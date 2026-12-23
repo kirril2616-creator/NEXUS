@@ -10,6 +10,7 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     mistral_api_key: str = ""
     mistral_model: str = "mistral-small-latest"
+    vaaya_api_key: str = Field(default="", validation_alias=AliasChoices("VAAYA_API_KEY", "NEXUS_VAAYA_API_KEY"))
     groq_api_key: str = Field(default="", validation_alias=AliasChoices("GROQ_API_KEY"))
     groq_model: str = "openai/gpt-oss-120b"
     tavily_api_key: str = Field(default="", validation_alias=AliasChoices("TAVILY_API_KEY"))
