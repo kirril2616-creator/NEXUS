@@ -51,6 +51,14 @@
   <button class="model-choice active" type="button" data-provider="gemini"><span class="model-choice-icon">✳</span><span><b>Gemini Flash</b><small>Универсальный AI-помощник</small></span><i>✓</i></button>
   <button class="model-choice" type="button" data-provider="mistral"><span class="model-choice-icon">M</span><span><b>Mistral Small</b><small>Альтернативный текстовый помощник</small></span><i>✓</i></button>
   <button class="model-choice" type="button" data-provider="groq"><span class="model-choice-icon">G</span><span><b>Groq · GPT-OSS 120B</b><small>Быстрый текстовый помощник</small></span><i>✓</i></button>
+  <button class="model-choice" type="button" data-provider="vaaya"><span class="model-choice-icon">V</span><span><b>Vaaya</b><small>Выбор одной из бесплатных моделей</small></span><i>›</i></button>
+  <div id="vaayaModelChoices" hidden>
+    <div class="model-picker-heading"><button id="vaayaModelBack" type="button">‹ Назад</button><span>МОДЕЛИ VAAYA</span></div>
+    <button class="model-choice" type="button" data-vaaya-model="deepseek/deepseek-v4.1-flash:free"><span class="model-choice-icon">D</span><span><b>DeepSeek V4.1 Flash</b><small>Быстрая модель</small></span><i>✓</i></button>
+    <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-20b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 20B</b><small>Модель OpenAI</small></span><i>✓</i></button>
+    <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-120b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 120B</b><small>Модель OpenAI</small></span><i>✓</i></button>
+    <button class="model-choice" type="button" data-vaaya-model="google/gemma-4-26b-a4b-it:free"><span class="model-choice-icon">G</span><span><b>Gemma 4 26B</b><small>Модель Google</small></span><i>✓</i></button>
+  </div>
   <button class="model-choice" type="button" data-provider="codex"><span class="model-choice-icon">⌘</span><span><b>Coding Agent</b><small>Работа с кодом и файлами проекта</small></span><i>✓</i></button>
   <div class="model-picker-foot">История диалогов у каждой модели отдельная</div>
 </div>
