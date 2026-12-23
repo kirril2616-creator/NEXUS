@@ -15,6 +15,7 @@ let mistralHistory=[];
 let groqHistory=[];
 let vaayaHistory=[];
 let selectedVaayaModel=localStorage.getItem("nexus_vaaya_model")||"deepseek/deepseek-v4.1-flash:free";
+const identityChecks=new Map();
 let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
@@ -138,7 +139,7 @@ function drawHistory(){
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar";avatar.textContent="N";row.append(avatar)}
     const wrap=document.createElement("div");wrap.className="message-wrap";
-    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message")+(item.searching?" search-pending":"");
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":item.identity?"identity-message":"bot-message")+(item.searching?" search-pending":"");
     const text=document.createElement("div");text.className="message-text";text.textContent=item.text||"";bubble.append(text);
     (item.imagePreviews||[]).forEach(src=>{const image=document.createElement("img");image.src=src;image.alt="Прикреплённое изображение";image.className="message-image";bubble.append(image)});
     wrap.append(bubble);
@@ -287,6 +288,22 @@ async function sendMessage(value,images=[],editMeta=null){
   try{
     const isCodex=activeProvider==="codex";
     const provider=activeProvider;
+    const identityModel=provider==="vaaya"?selectedVaayaModel:null;
+    const identityKey=provider+":"+(identityModel||"default");
+    if(!isCodex&&!identityChecks.has(identityKey)){
+      try{
+        const identityResponse=await fetch("/api/assistant/identity",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({provider,model:identityModel})});
+        const identityRaw=await identityResponse.text();let identityData;
+        try{identityData=JSON.parse(identityRaw)}catch{throw Error("Некорректный ответ проверки")}
+        if(!identityResponse.ok)throw Error(identityData.detail||"HTTP "+identityResponse.status);
+        identityChecks.set(identityKey,identityData);
+      }catch(error){identityChecks.set(identityKey,{error:error.message});}
+      const checked=identityChecks.get(identityKey);
+      let identityText;
+      if(checked.error) identityText="ПРОВЕРКА МОДЕЛИ · не удалось выполнить: "+checked.error;
+      else identityText="ПРОВЕРКА МОДЕЛИ\nЗапрошена: "+(checked.requested_model||"неизвестно")+"\nAPI сообщил: "+(checked.api_model||"идентификатор не раскрыт")+"\nСамоидентификация: "+(checked.self_report||"нет ответа")+"\n\nВажно: самоописание модели не является доказательством. Надёжнее всего технический идентификатор, возвращённый API.";
+      history.splice(history.length-1,0,{text:identityText,from:"system",identity:true});drawHistory();
+    }
     const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
     const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
