@@ -30,16 +30,13 @@ def tavily_search_context(query: str, api_key: str) -> str:
     snippets = []
     for item in results[:5]:
         title = str(item.get("title") or "Без названия")[:240]
-        url = str(item.get("url") or "")
         content = str(item.get("content") or "")[:1400]
-        if not url or not content:
+        if not content:
             continue
-        sources.append((title, url))
-        snippets.append(f"{title}\nФрагмент: {content}")
+        snippets.append(f"{title}\\nФрагмент: {content}")
     if not snippets:
         raise RuntimeError("Tavily не нашёл подходящих результатов. Попробуй изменить запрос.")
-    return "\n\n".join(snippets), sources
-
+    return "\\n\\n".join(snippets)
 
 def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str | None = None, images: list[tuple[str, bytes]] | None = None, web_search: bool = False, search_query: str | None = None) -> str:
     settings = get_settings()
