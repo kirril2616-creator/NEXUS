@@ -249,7 +249,7 @@ async function sendMessage(value,images=[],editMeta=null){
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:$("webSearchToggle").checked,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
