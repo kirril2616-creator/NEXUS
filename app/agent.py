@@ -52,6 +52,24 @@ def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str 
             + search_context
             + "\n\nИспользуй найденные материалы как внутренний контекст. Не перечисляй источники, не добавляй URL, ссылки, номера цитат или раздел «Источники». Дай цельный ответ своими словами. Если информации недостаточно, честно обозначь это."
         )
+    if provider == "vaaya":
+        if not settings.vaaya_api_key:
+            raise RuntimeError("Vaaya не подключён. Добавь VAAYA_API_KEY в переменные окружения Render.")
+        if images:
+            raise RuntimeError("Отправка изображений через Vaaya пока не поддерживается. Переключись на Gemini.")
+        allowed_models = {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}
+        selected_model = model or "deepseek/deepseek-v4.1-flash:free"
+        if selected_model not in allowed_models:
+            raise RuntimeError("Неизвестная модель Vaaya.")
+        response = httpx.post(
+            "https://vaaya.ai/api/llm/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.vaaya_api_key}", "Content-Type": "application/json"},
+            json={"model": selected_model, "messages": [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": message}], "temperature": 0.7, "max_tokens": 1500},
+            timeout=90.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return payload["choices"][0]["message"]["content"] or "Vaaya вернул пустой ответ."
     if provider == "groq":
         if not settings.groq_api_key:
             raise RuntimeError("Groq не подключён. Добавь GROQ_API_KEY в переменные окружения Render.")
