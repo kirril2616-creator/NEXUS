@@ -599,3 +599,12 @@ button:focus-visible,a:focus-visible,input:focus-visible,textarea:focus-visible{
 .image-quota{margin-top:12px;padding:11px 13px;border:1px solid #405b40;border-radius:12px;background:#111d15;color:#b8c9ad;font-size:12px;font-weight:700;line-height:1.5}
 .image-quota[hidden]{display:none}
 .studio-controls select:disabled{opacity:.65;cursor:not-allowed}
+
+
+/* Tavily live-search status */
+.search-pending{position:relative;overflow:hidden;border-left-color:var(--accent)!important;background:linear-gradient(110deg,#142019,#1a2b1d 45%,#142019)!important;background-size:220% 100%!important;animation:searchShimmer 2.4s ease-in-out infinite}
+.search-pending .message-text{display:flex;align-items:center;gap:10px;min-height:24px;color:#dce9d4}
+.search-pending .message-text:before{content:"⌕";display:inline-grid;place-items:center;flex:0 0 25px;width:25px;height:25px;border:1px solid #698653;border-radius:9px;color:var(--accent);font-size:19px;animation:searchSpin 1.5s ease-in-out infinite;box-shadow:0 0 13px #c7f36b22}
+@keyframes searchSpin{0%,100%{transform:rotate(-18deg) scale(1)}50%{transform:rotate(22deg) scale(1.12)}}
+@keyframes searchShimmer{0%,100%{background-position:100% 0}50%{background-position:0 0}}
+@media(prefers-reduced-motion:reduce){.search-pending{animation:none}.search-pending .message-text:before{animation:none}}
