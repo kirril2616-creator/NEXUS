@@ -208,9 +208,9 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
     import edge_tts
 
     # Strip emoji presentation, joiners and variation selectors before synthesis.
-    text = re.sub(r"[\\U0001F000-\\U0001FAFF\\u2600-\\u27BF\\uFE0E\\uFE0F\\u200D]", " ", data.text)
+    text = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0E\uFE0F\u200D]", " ", data.text)
     text = "".join(char for char in text if unicodedata.category(char) not in {"So", "Sk", "Cf"})
-    text = re.sub(r"\\s+", " ", text).strip()
+    text = re.sub(r"\s+", " ", text).strip()
     if not text:
         raise HTTPException(status_code=400, detail="В сообщении нет текста для озвучивания.")
 
