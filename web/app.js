@@ -58,7 +58,7 @@ function go(view){
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
-$("chatBack").onclick=()=>go("home");
+$("chatBack").onclick=()=>toggleTools();\n$("workspaceMenu").onclick=()=>toggleTools();
 
 function plural(n,one,few,many){
   const x=n%100, y=n%10;
