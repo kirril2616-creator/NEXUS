@@ -20,7 +20,7 @@ let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
 let webSearchEnabled=false;
-let voiceSocket=null,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
+let voiceSocket=null,voiceStarting=false,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
 let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
@@ -484,8 +484,7 @@ onImageModelChange();
 
 $("voiceLaunch").onclick=()=>go("voice");
 $("voiceBack").onclick=()=>go("assistant");
-$("voiceStart").onclick=startVoice;
-$("voiceStop").onclick=stopVoice;
+$("voiceOrb").onclick=toggleVoice;
 
 function setVoiceStatus(status,hint){
   $("voiceStatus").textContent=status;
@@ -563,7 +562,14 @@ async function cleanupVoice(){
   clearVoicePlayback();
   if(voiceAudioContext){const ctx=voiceAudioContext;voiceAudioContext=null;try{await ctx.close()}catch{}}
   $("voiceOrb").classList.remove("is-active","is-speaking");
-  $("voiceStart").disabled=false;$("voiceStop").disabled=true;
+  voiceStarting=false;
+  $("voiceOrb").disabled=false;
+  $("voiceOrb").classList.remove("is-connecting");
+  $("voiceOrb").setAttribute("aria-label","Начать голосовой разговор");
+}
+async function toggleVoice(){
+  if(voiceSocket){await stopVoice();return}
+  if(!voiceStarting)await startVoice();
 }
 async function stopVoice(){
   const socket=voiceSocket;voiceSocket=null;
@@ -574,11 +580,15 @@ async function stopVoice(){
   setVoiceStatus("НЕ ПОДКЛЮЧЕНО","Разговор завершён. Можешь начать новый сеанс.");
 }
 async function startVoice(){
-  if(voiceSocket||$("voiceStart").disabled)return;
+  if(voiceSocket||voiceStarting)return;
+  voiceStarting=true;
+  $("voiceOrb").disabled=true;
+  $("voiceOrb").classList.add("is-connecting");
+  $("voiceOrb").setAttribute("aria-label","Подключение к голосовому разговору");
   voiceTranscriptBuffer={user:"",assistant:""};
   if(!initData){toast("Открой NEXUS через Telegram");return}
   if(!navigator.mediaDevices?.getUserMedia){toast("Браузер не поддерживает доступ к микрофону");return}
-  $("voiceStart").disabled=true;setVoiceStatus("ЗАПУСКАЮ","Запрашиваем доступ к микрофону...");
+  setVoiceStatus("ЗАПУСКАЮ","Запрашиваем доступ к микрофону...");
   try{
     voiceStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
     const AudioContextClass=window.AudioContext||window.webkitAudioContext;
@@ -604,7 +614,10 @@ async function startVoice(){
     };
     source.connect(voiceProcessor);voiceProcessor.connect(voiceGain);voiceGain.connect(voiceAudioContext.destination);
     $("voiceOrb").classList.add("is-active");
-    $("voiceStop").disabled=false;
+    voiceStarting=false;
+    $("voiceOrb").disabled=false;
+    $("voiceOrb").classList.remove("is-connecting");
+    $("voiceOrb").setAttribute("aria-label","Завершить голосовой разговор");
     socket.onmessage=event=>{
       let packet;try{packet=JSON.parse(event.data)}catch{return}
       if(packet.type==="status"){
@@ -636,6 +649,11 @@ async function startVoice(){
     await cleanupVoice();
     setVoiceStatus("НЕ УДАЛОСЬ ПОДКЛЮЧИТЬСЯ",error.message||"Проверь доступ к микрофону и попробуй снова.");
     toast(error.message||"Не удалось запустить голосовой режим");
+  }finally{
+    voiceStarting=false;
+    $("voiceOrb").disabled=false;
+    $("voiceOrb").classList.remove("is-connecting");
+    $("voiceOrb").setAttribute("aria-label","Начать голосовой разговор");
   }
 }
 
