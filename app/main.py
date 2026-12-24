@@ -891,6 +891,41 @@ async def voice_websocket(websocket: WebSocket):
         except Exception:
             pass
 
+
+async def require_admin(user: dict = Depends(current_user)) -> dict:
+    admin_id = settings.admin_telegram_id
+    if not admin_id or user["id"] != admin_id:
+        raise HTTPException(status_code=403, detail="Admin access only")
+    return user
+
+
+@app.get("/api/admin/users")
+async def admin_list_users(admin: dict = Depends(require_admin)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    return {"users": await database.list_admin_users()}
+
+
+@app.get("/api/admin/history")
+async def admin_user_history(
+    user_id: int,
+    provider: str = "gemini",
+    limit: int = 100,
+    admin: dict = Depends(require_admin),
+):
+    if provider not in {"gemini", "mistral", "groq", "vaaya"}:
+        raise HTTPException(status_code=400, detail="Unsupported AI provider")
+    if limit < 1 or limit > 200:
+        raise HTTPException(status_code=400, detail="Limit must be between 1 and 200")
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    return {
+        "user_id": user_id,
+        "provider": provider,
+        "messages": await database.get_admin_history(user_id, provider=provider, limit=limit),
+    }
+
+
 @app.get("/health")
 async def health():
     return {
