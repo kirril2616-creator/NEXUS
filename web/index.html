@@ -10,10 +10,23 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/flow.css?v=entry-glitch-20261225">
+<link rel="stylesheet" href="/flow.css?v=entry-code-20261225">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
-<div class="nexus-intro" id="nexusIntro"><div class="nexus-glitch-overlay" aria-hidden="true"></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true"><div class="nexus-intro-emblem"><span class="nexus-intro-ring"></span><span class="nexus-intro-ring nexus-intro-ring-inner"></span><span class="nexus-intro-core">N</span></div><div class="nexus-intro-wordmark">NEXUS<span>.</span></div><div class="nexus-intro-caption">A SPACE FOR WHAT’S NEXT</div><div class="nexus-intro-progress"><span></span></div><div class="nexus-intro-code">INITIALIZING CORE</div></div></div><audio id="nexusIntroAudio" src="/impact-sound.mp3" preload="auto"></audio>
+<div class="nexus-intro" id="nexusIntro"><div class="nexus-code-wall" aria-hidden="true"><pre>const NEXUS = await system.initialize({ mode: "OBSIDIAN" });
+[  0.004 ]  loading interface kernel ............ OK
+[  0.017 ]  mounting neural workspace ........... OK
+[  0.026 ]  syncing model registry .............. READY
+[  0.041 ]  resolving runtime environment ....... OK
+[  0.058 ]  preparing secure session ............ OK
+[  0.073 ]  initializing visual engine .......... READY
+[  0.091 ]  connecting assistant modules ........ OK
+[  0.108 ]  calibrating signal matrix ........... OK
+[  0.124 ]  restoring workspace state ........... DONE
+[  0.139 ]  NEXUS CORE :: ONLINE
+const session = createWorkspace({ theme: "monochrome" });
+await session.attach("assistant", "vision", "arcade");
+process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true"><div class="nexus-intro-emblem"><span class="nexus-intro-ring"></span><span class="nexus-intro-ring nexus-intro-ring-inner"></span><span class="nexus-intro-core">N</span></div><div class="nexus-intro-wordmark">NEXUS<span>.</span></div><div class="nexus-intro-caption">A SPACE FOR WHAT’S NEXT</div><div class="nexus-intro-progress"><span></span></div><div class="nexus-intro-code">INITIALIZING CORE</div></div></div><audio id="nexusIntroAudio" src="/impact-sound.mp3" preload="auto"></audio>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
