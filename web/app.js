@@ -581,13 +581,13 @@ async function stopVoice(){
 }
 async function startVoice(){
   if(voiceSocket||voiceStarting)return;
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  if(!navigator.mediaDevices?.getUserMedia){toast("Браузер не поддерживает доступ к микрофону");return}
   voiceStarting=true;
   $("voiceOrb").disabled=true;
   $("voiceOrb").classList.add("is-connecting");
   $("voiceOrb").setAttribute("aria-label","Подключение к голосовому разговору");
   voiceTranscriptBuffer={user:"",assistant:""};
-  if(!initData){toast("Открой NEXUS через Telegram");return}
-  if(!navigator.mediaDevices?.getUserMedia){toast("Браузер не поддерживает доступ к микрофону");return}
   setVoiceStatus("ЗАПУСКАЮ","Запрашиваем доступ к микрофону...");
   try{
     voiceStream=await navigator.mediaDevices.getUserMedia({audio:{channelCount:1,echoCancellation:true,noiseSuppression:true,autoGainControl:true}});
@@ -653,7 +653,6 @@ async function startVoice(){
     voiceStarting=false;
     $("voiceOrb").disabled=false;
     $("voiceOrb").classList.remove("is-connecting");
-    $("voiceOrb").setAttribute("aria-label","Начать голосовой разговор");
   }
 }
 
