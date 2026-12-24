@@ -44,6 +44,7 @@ async def send_long_message(message: Message, text: str) -> None:
 
 @dp.message(CommandStart())
 async def start_handler(message: Message):
+    logger.info("Telegram /start command received")
     if not allowed(message):
         await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
         return
@@ -121,7 +122,7 @@ async def lifespan(app: FastAPI):
                 url=f"{public_url}/telegram/webhook",
                 secret_token=secret,
                 allowed_updates=dp.resolve_used_update_types(),
-                drop_pending_updates=True,
+                drop_pending_updates=False,
             )
             logger.info("Telegram webhook configured")
         else:
@@ -906,6 +907,7 @@ async def telegram_webhook(
     try:
         payload = await request.json()
         update = Update.model_validate(payload, context={"bot": bot})
+        logger.info("Telegram webhook update received")
         await dp.feed_update(bot, update)
     except Exception:
         logger.exception("Failed to process Telegram update")
