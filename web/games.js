@@ -36,8 +36,8 @@ function challengeMake(){
  const occupied=new Set(snake.map(p=>p.x+","+p.y));
  // Простые ломаные с прямыми углами: «Г» и «П».
  const patterns=[
-  [[0,0],[1,0],[2,0],[3,0],[3,1],[3,2]],
-  [[0,0],[0,1],[0,2],[1,2],[2,2],[2,1],[2,0]]
+  [[0,0],[1,0],[2,0],[3,0],[4,0],[4,1],[4,2],[4,3]],
+  [[0,0],[0,1],[0,2],[0,3],[1,3],[2,3],[3,3],[3,2],[3,1],[3,0]]
  ];
  const base=patterns[challengeRand(0,patterns.length-1)];
  const turns=challengeRand(0,3),mirror=challengeRand(0,1);
