@@ -3,6 +3,8 @@ const $=id=>document.getElementById(id);
 const tg=window.Telegram?.WebApp;
 tg?.ready();tg?.expand();
 const initData=tg?.initData||"";
+document.body.classList.add("admin-booting");
+window.setTimeout(()=>{document.body.classList.remove("admin-booting");document.body.classList.add("admin-ready");},1550);
 let selectedUser=null,users=[],maintenanceEnabled=false;
 async function api(path,options={}){if(!initData)throw new Error("Открой страницу из Telegram Mini App.");const headers={"X-Telegram-Init-Data":initData,"Cache-Control":"no-store",...(options.headers||{})};if(options.body)headers["Content-Type"]="application/json";const r=await fetch(path,{...options,headers});const data=await r.json().catch(()=>({}));if(!r.ok)throw new Error(data.detail||("HTTP "+r.status));return data;}
 function el(tag,cls,text){const n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n;}
