@@ -10,9 +10,10 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/flow.css?v=chat-first-20261224">
+<link rel="stylesheet" href="/flow.css?v=entry-sequence-20261224">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
+<div class="nexus-intro" id="nexusIntro" aria-hidden="true"><div class="nexus-intro-inner"><div class="nexus-intro-emblem"><span class="nexus-intro-ring"></span><span class="nexus-intro-ring nexus-intro-ring-inner"></span><span class="nexus-intro-core">N</span></div><div class="nexus-intro-wordmark">NEXUS<span>.</span></div><div class="nexus-intro-caption">A SPACE FOR WHAT’S NEXT</div><div class="nexus-intro-progress"><span></span></div></div></div>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
@@ -118,5 +119,8 @@
   </div>
 </div>
 <div id="toast" class="toast"></div>
+<script>
+(()=>{const intro=document.getElementById("nexusIntro");if(!intro)return;const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;if(reduced){intro.remove();return}window.setTimeout(()=>{intro.classList.add("is-leaving");window.setTimeout(()=>intro.remove(),650)},1750)})();
+</script>
 <script src="/app.js?v=chat-first-20261224"></script>\n<script src="/games.js?v=4"></script>
 </body></html>
