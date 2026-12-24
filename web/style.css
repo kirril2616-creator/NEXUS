@@ -29,3 +29,6 @@ main{width:100%;max-width:1800px;margin:0 auto}.view{display:none}.view.active{d
 .voice-orb:disabled{cursor:wait;opacity:.72}
 .voice-orb.is-connecting{animation:voice-connect 1s ease-in-out infinite alternate}
 @keyframes voice-connect{to{box-shadow:0 0 95px #fff3;border-color:#aaa}}
+
+.message-actions button.speaking{color:#fff;border-color:#777;background:#202020}
+.message-actions button{transition:color .18s ease,border-color .18s ease,background .18s ease}
