@@ -147,6 +147,7 @@ async function stopMessageSpeech(){
   if(speechAbortController){speechAbortController.abort();speechAbortController=null}
   if(speechAudio){speechAudio.pause();speechAudio.removeAttribute("src");speechAudio.load();speechAudio=null}
   if(speechObjectUrl){URL.revokeObjectURL(speechObjectUrl);speechObjectUrl=null}
+  speechMediaSource=null;
   if(speechCurrentButton){speechCurrentButton.textContent="🔊 Озвучить";speechCurrentButton.classList.remove("speaking")}
   speechCurrentButton=null;speechCurrentText="";
 }
@@ -155,7 +156,7 @@ async function speakMessage(text,button){
   stopMessageSpeech();
   speechCurrentText=text;speechCurrentButton=button;
   speechAbortController=new AbortController();
-  button.textContent="… Загружаю";button.classList.add("speaking");
+  button.textContent="… Подключаюсь";button.classList.add("speaking");
   try{
     const response=await fetch("/api/tts",{
       method:"POST",
@@ -164,14 +165,52 @@ async function speakMessage(text,button){
       signal:speechAbortController.signal
     });
     if(!response.ok){let detail="Не удалось создать озвучивание";try{detail=(await response.json()).detail||detail}catch{}throw Error(detail)}
-    const blob=await response.blob();
     if(speechAbortController?.signal.aborted||speechCurrentText!==text)return;
-    speechObjectUrl=URL.createObjectURL(blob);
-    speechAudio=new Audio(speechObjectUrl);
-    speechAudio.onended=()=>{if(speechCurrentText===text)stopMessageSpeech()};
-    speechAudio.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось воспроизвести аудио")} };
-    button.textContent="■ Остановить";
-    await speechAudio.play();
+
+    const canStream=window.MediaSource&&MediaSource.isTypeSupported("audio/mpeg")&&response.body;
+    if(canStream){
+      const mediaSource=new MediaSource();
+      speechMediaSource=mediaSource;
+      speechObjectUrl=URL.createObjectURL(mediaSource);
+      speechAudio=new Audio(speechObjectUrl);
+      speechAudio.onended=()=>{if(speechCurrentText===text)stopMessageSpeech()};
+      speechAudio.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось воспроизвести аудио")} };
+      await new Promise((resolve,reject)=>{
+        mediaSource.addEventListener("sourceopen",resolve,{once:true});
+        mediaSource.addEventListener("error",()=>reject(Error("Не удалось открыть аудиопоток")),{once:true});
+      });
+      if(speechCurrentText!==text)return;
+      const sourceBuffer=mediaSource.addSourceBuffer("audio/mpeg");
+      const reader=response.body.getReader();
+      let firstChunk=true;
+      while(true){
+        const {done,value}=await reader.read();
+        if(done)break;
+        if(speechCurrentText!==text)return;
+        await new Promise((resolve,reject)=>{
+          const onError=()=>reject(Error("Ошибка аудиопотока"));
+          sourceBuffer.addEventListener("updateend",resolve,{once:true});
+          sourceBuffer.addEventListener("error",onError,{once:true});
+          try{sourceBuffer.appendBuffer(value)}catch(error){reject(error)}
+        });
+        if(firstChunk){
+          firstChunk=false;
+          button.textContent="■ Остановить";
+          await speechAudio.play();
+        }
+      }
+      if(mediaSource.readyState==="open"&&!sourceBuffer.updating)mediaSource.endOfStream();
+      if(firstChunk)throw Error("Сервис не вернул аудио");
+    }else{
+      const blob=await response.blob();
+      if(speechAbortController?.signal.aborted||speechCurrentText!==text)return;
+      speechObjectUrl=URL.createObjectURL(blob);
+      speechAudio=new Audio(speechObjectUrl);
+      speechAudio.onended=()=>{if(speechCurrentText===text)stopMessageSpeech()};
+      speechAudio.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось воспроизвести аудио")} };
+      button.textContent="■ Остановить";
+      await speechAudio.play();
+    }
   }catch(error){
     if(error.name!=="AbortError"&&speechCurrentText===text){stopMessageSpeech();toast("Озвучивание: "+error.message)}
   }
