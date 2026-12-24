@@ -265,3 +265,44 @@ async def release_lightcanvas_image(usage_date) -> None:
         SET used = GREATEST(used - 1, 0)
         WHERE usage_date = $1
     """, usage_date)
+
+
+async def list_admin_users() -> list[dict]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT a.telegram_user_id,
+               a.first_seen_at,
+               a.last_seen_at,
+               COUNT(m.id)::int AS message_count,
+               MAX(m.created_at) AS last_message_at
+        FROM nexus_access_users a
+        LEFT JOIN nexus_chat_messages m ON m.telegram_user_id = a.telegram_user_id
+        GROUP BY a.telegram_user_id, a.first_seen_at, a.last_seen_at
+        ORDER BY COALESCE(MAX(m.created_at), a.last_seen_at) DESC
+    """)
+    return [{
+        "telegram_user_id": row["telegram_user_id"],
+        "first_seen_at": row["first_seen_at"].isoformat(),
+        "last_seen_at": row["last_seen_at"].isoformat(),
+        "message_count": row["message_count"],
+        "last_message_at": row["last_message_at"].isoformat() if row["last_message_at"] else None,
+    } for row in rows]
+
+
+async def get_admin_history(user_id: int, provider: str = "gemini", limit: int = 100) -> list[dict]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT id, role, content, created_at
+        FROM nexus_chat_messages
+        WHERE telegram_user_id = $1 AND provider = $2
+        ORDER BY id DESC
+        LIMIT $3
+    """, user_id, provider, limit)
+    return [{
+        "id": row["id"],
+        "role": row["role"],
+        "text": row["content"],
+        "created_at": row["created_at"].isoformat(),
+    } for row in reversed(rows)]
