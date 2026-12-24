@@ -12,7 +12,7 @@ let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let speechCurrentText="";
 let speechCurrentButton=null;
-let speechAudio=null,speechAbortController=null,speechObjectUrl=null;
+let speechAudio=null,speechAbortController=null,speechObjectUrl=null,speechMediaSource=null;
 let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
