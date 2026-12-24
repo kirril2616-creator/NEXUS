@@ -215,20 +215,49 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
     if not text:
         raise HTTPException(status_code=400, detail="В сообщении нет текста для озвучивания.")
 
-    async def audio_stream():
-        try:
-            communicate = edge_tts.Communicate(text, "ru-RU-DmitryNeural", rate="+25%")
-            async for chunk in communicate.stream():
-                if chunk.get("type") == "audio" and chunk.get("data"):
-                    yield chunk["data"]
-        except Exception:
-            logger.exception("Text-to-speech streaming failed for user %s", user["id"])
-            raise
+    # Edge TTS can occasionally close a websocket before sending its first
+    # audio packet. Try a small voice/rate fallback chain before failing.
+    attempts = (
+        ("ru-RU-DmitryNeural", "+25%"),
+        ("ru-RU-DmitryNeural", "+10%"),
+        ("ru-RU-SvetlanaNeural", "+20%"),
+    )
+    last_error = None
 
-    return StreamingResponse(
-        audio_stream(),
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    for voice, rate in attempts:
+        iterator = edge_tts.Communicate(text, voice, rate=rate).stream().__aiter__()
+        try:
+            first_audio = None
+            async for chunk in iterator:
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    first_audio = chunk["data"]
+                    break
+
+            if first_audio is None:
+                raise RuntimeError("Edge TTS closed without returning audio")
+
+            async def audio_stream(first=first_audio, stream=iterator):
+                yield first
+                async for chunk in stream:
+                    if chunk.get("type") == "audio" and chunk.get("data"):
+                        yield chunk["data"]
+
+            return StreamingResponse(
+                audio_stream(),
+                media_type="audio/mpeg",
+                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+            )
+        except Exception as exc:
+            last_error = exc
+            logger.warning(
+                "Text-to-speech attempt failed for user %s (voice=%s, rate=%s): %s",
+                user["id"], voice, rate, str(exc)[:240],
+            )
+
+    logger.error("All text-to-speech attempts failed for user %s: %s", user["id"], last_error)
+    raise HTTPException(
+        status_code=502,
+        detail="Сервис озвучивания временно не отвечает. Попробуй ещё раз чуть позже.",
     )
 
 @app.get("/api/assistant/history")
