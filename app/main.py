@@ -208,57 +208,80 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
     import unicodedata
     import edge_tts
 
-    # Strip emoji presentation, joiners and variation selectors before synthesis.
     text = re.sub(r"[\U0001F000-\U0001FAFF\u2600-\u27BF\uFE0E\uFE0F\u200D]", " ", data.text)
     text = "".join(char for char in text if unicodedata.category(char) not in {"So", "Sk", "Cf"})
     text = re.sub(r"\s+", " ", text).strip()
     if not text:
         raise HTTPException(status_code=400, detail="В сообщении нет текста для озвучивания.")
 
-    # Edge TTS can occasionally close a websocket before sending its first
-    # audio packet. Try a small voice/rate fallback chain before failing.
-    attempts = (
-        ("ru-RU-DmitryNeural", "+25%"),
-        ("ru-RU-DmitryNeural", "+10%"),
-        ("ru-RU-SvetlanaNeural", "+20%"),
+    # Split by sentence and synthesize short groups concurrently. The first
+    # two groups are buffered before playback; remaining groups run ahead.
+    sentences = re.split(r"(?<=[.!?…])\s+", text)
+    segments = []
+    current = ""
+    for sentence in sentences:
+        for word in sentence.split():
+            if current and len(current) + len(word) + 1 > 260:
+                segments.append(current)
+                current = ""
+            current = (current + " " + word).strip()
+        if current and sentence.endswith((".", "!", "?", "…")):
+            segments.append(current)
+            current = ""
+    if current:
+        segments.append(current)
+
+    semaphore = asyncio.Semaphore(3)
+
+    async def synthesize_segment(segment):
+        async with semaphore:
+            last_error = None
+            for voice, rate in (("ru-RU-DmitryNeural", "+25%"), ("ru-RU-SvetlanaNeural", "+20%")):
+                try:
+                    audio = bytearray()
+                    async for chunk in edge_tts.Communicate(segment, voice, rate=rate).stream():
+                        if chunk.get("type") == "audio" and chunk.get("data"):
+                            audio.extend(chunk["data"])
+                    if audio:
+                        return bytes(audio)
+                    raise RuntimeError("Edge TTS returned an empty segment")
+                except Exception as exc:
+                    last_error = exc
+                    logger.warning(
+                        "TTS segment failed for user %s (voice=%s): %s",
+                        user["id"], voice, str(exc)[:180],
+                    )
+            raise RuntimeError(f"Text-to-speech segment failed: {last_error}")
+
+    tasks = [asyncio.create_task(synthesize_segment(segment)) for segment in segments]
+    initial_count = min(2, len(tasks))
+    try:
+        initial_audio = await asyncio.gather(*tasks[:initial_count])
+    except Exception as exc:
+        for task in tasks:
+            if not task.done():
+                task.cancel()
+        logger.error("Initial TTS generation failed for user %s: %s", user["id"], exc)
+        raise HTTPException(
+            status_code=502,
+            detail="Сервис озвучивания временно не отвечает. Попробуй ещё раз чуть позже.",
+        )
+
+    async def audio_stream():
+        yield b"".join(initial_audio)
+        for task in tasks[initial_count:]:
+            try:
+                yield await task
+            except Exception:
+                logger.exception("TTS stream interrupted for user %s", user["id"])
+                break
+
+    return StreamingResponse(
+        audio_stream(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
     )
-    last_error = None
 
-    for voice, rate in attempts:
-        iterator = edge_tts.Communicate(text, voice, rate=rate).stream().__aiter__()
-        try:
-            first_audio = None
-            async for chunk in iterator:
-                if chunk.get("type") == "audio" and chunk.get("data"):
-                    first_audio = chunk["data"]
-                    break
-
-            if first_audio is None:
-                raise RuntimeError("Edge TTS closed without returning audio")
-
-            async def audio_stream(first=first_audio, stream=iterator):
-                yield first
-                async for chunk in stream:
-                    if chunk.get("type") == "audio" and chunk.get("data"):
-                        yield chunk["data"]
-
-            return StreamingResponse(
-                audio_stream(),
-                media_type="audio/mpeg",
-                headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-            )
-        except Exception as exc:
-            last_error = exc
-            logger.warning(
-                "Text-to-speech attempt failed for user %s (voice=%s, rate=%s): %s",
-                user["id"], voice, rate, str(exc)[:240],
-            )
-
-    logger.error("All text-to-speech attempts failed for user %s: %s", user["id"], last_error)
-    raise HTTPException(
-        status_code=502,
-        detail="Сервис озвучивания временно не отвечает. Попробуй ещё раз чуть позже.",
-    )
 
 @app.get("/api/assistant/history")
 async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
