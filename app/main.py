@@ -229,6 +229,17 @@ async def assistant_identity(data: ChatRequest, user: dict = Depends(current_use
         raise HTTPException(status_code=502, detail="Не удалось проверить модель: " + str(exc)[:240])
 
 
+def is_calendar_request(message: str) -> bool:
+    text = message.lower()
+    keywords = (
+        "календар", "событи", "напомин", "напомни", "встреч",
+        "расписан", "запланиру", "добавь в план", "создай событи",
+        "удали событи", "перенеси событи", "измени событи",
+        "calendar", "reminder", "schedule", "appointment",
+    )
+    return any(word in text for word in keywords)
+
+
 @app.post("/api/assistant/chat")
 async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not data.message.strip() and not data.images:
@@ -266,7 +277,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         for item in conversation_history
     )
     try:
-        if data.provider == "gemini" and not images and not data.web_search:
+        if data.provider == "gemini" and not images and not data.web_search and is_calendar_request(data.message):
             local_now = data.local_now or datetime.now().strftime("%Y-%m-%dT%H:%M")
             calendar_start = parse_local_datetime(local_now)
             calendar_end = calendar_start + timedelta(days=21)
