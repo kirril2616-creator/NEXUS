@@ -278,31 +278,31 @@ main{width:100%;max-width:none;margin:0 auto}
 @media(prefers-reduced-motion:reduce){.nexus-intro{display:none}}
 
 
-/* NEXUS INTRO / MONOCHROME VIGNETTE + SIGNAL INTERFERENCE */
+/* NEXUS INTRO / PURE BLACK GLITCH */
 .nexus-intro:before{
   z-index:0;
-  background:repeating-linear-gradient(0deg,#fff 0px,#fff 1px,transparent 1px,transparent 4px);
-  opacity:.026;
-  mix-blend-mode:screen;
+  animation:none!important;
+  background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 5px);
+  opacity:.012;
+  mix-blend-mode:soft-light;
 }
 .nexus-intro:after{
   z-index:0;
-  background:
-    radial-gradient(ellipse at center,transparent 12%,#000 72%,#000 100%),
-    linear-gradient(115deg,transparent 0 48%,#ffffff07 49%,transparent 50% 100%);
-  box-shadow:inset 0 0 150px 48px #000, inset 0 0 280px 100px #000;
+  animation:none!important;
+  background:radial-gradient(ellipse at center,transparent 8%,#000 62%,#000 100%);
+  box-shadow:inset 0 0 170px 55px #000,inset 0 0 320px 120px #000;
 }
 .nexus-glitch-overlay{
   position:fixed;
-  z-index:1;
+  z-index:3;
   inset:0;
   pointer-events:none;
   opacity:0;
   overflow:hidden;
   background:
-    repeating-linear-gradient(0deg,transparent 0 3px,#ffffff12 3px 4px,transparent 4px 8px),
-    linear-gradient(90deg,transparent 0 12%,#ffffff0a 12.2% 12.5%,transparent 12.8% 61%,#ffffff0a 61.2% 61.5%,transparent 61.8%);
-  mix-blend-mode:screen;
+    linear-gradient(180deg,transparent 0 11%,#000 11.2% 13.8%,transparent 14% 37%,#000 37.2% 39%,transparent 39.2% 71%,#000 71.2% 73.8%,transparent 74%),
+    repeating-linear-gradient(0deg,transparent 0 6px,#000 6px 8px,transparent 8px 13px);
+  mix-blend-mode:normal;
 }
 .nexus-glitch-overlay:before,.nexus-glitch-overlay:after{
   content:"";
@@ -311,47 +311,54 @@ main{width:100%;max-width:none;margin:0 auto}
   pointer-events:none;
 }
 .nexus-glitch-overlay:before{
-  background:repeating-linear-gradient(0deg,transparent 0 17%,#ffffff16 17.1% 17.35%,transparent 17.5% 31%,#ffffff0b 31.1% 31.25%,transparent 31.5% 100%);
-  transform:translateX(-3%);
+  background:
+    linear-gradient(90deg,transparent 0 8%,#000 8% 31%,transparent 31% 64%,#000 64% 91%,transparent 91%),
+    linear-gradient(180deg,transparent 0 24%,#000 24% 29%,transparent 29% 52%,#000 52% 57%,transparent 57% 84%,#000 84% 87%,transparent 87%);
+  clip-path:inset(0 0 0 0);
+  transform:translateX(-4%);
 }
 .nexus-glitch-overlay:after{
-  background:linear-gradient(90deg,transparent 0 18%,#fff 18.1% 18.35%,transparent 18.5% 73%,#fff 73.1% 73.25%,transparent 73.5%);
-  opacity:.18;
-  clip-path:inset(38% 0 49% 0);
+  background:linear-gradient(180deg,transparent 0 18%,#000 18% 21%,transparent 21% 44%,#000 44% 48%,transparent 48% 63%,#000 63% 66%,transparent 66% 100%);
+  clip-path:inset(0 0 0 0);
+  transform:translateX(3%);
 }
 .nexus-intro.is-started .nexus-glitch-overlay{
-  animation:signal-interference 1.45s steps(1,end) both;
+  animation:black-signal-cut 1.35s steps(1,end) both;
 }
 .nexus-intro.is-started .nexus-glitch-overlay:before{
-  animation:signal-slice .72s steps(2,end) 2;
+  animation:black-signal-slice .62s steps(1,end) 2;
 }
 .nexus-intro.is-started .nexus-glitch-overlay:after{
-  animation:signal-flash .48s steps(1,end) 2;
+  animation:black-signal-slice-reverse .48s steps(1,end) 2;
 }
-@keyframes signal-interference{
-  0%{opacity:0}
-  7%{opacity:.48}
-  12%{opacity:.08}
-  19%{opacity:.34}
-  25%{opacity:.04}
-  39%{opacity:.28}
-  44%{opacity:.08}
-  58%{opacity:.22}
-  66%{opacity:.03}
-  82%{opacity:.16}
-  100%{opacity:0}
+@keyframes black-signal-cut{
+  0%,100%{opacity:0}
+  5%{opacity:.92}
+  9%{opacity:.18}
+  17%{opacity:.78}
+  22%{opacity:.08}
+  34%{opacity:.95}
+  39%{opacity:.12}
+  51%{opacity:.68}
+  57%{opacity:.04}
+  69%{opacity:.88}
+  74%{opacity:.14}
+  86%{opacity:.55}
 }
-@keyframes signal-slice{
-  0%{transform:translateX(-3%)}
-  25%{transform:translateX(2%)}
-  50%{transform:translateX(-1%)}
-  75%{transform:translateX(1.5%)}
+@keyframes black-signal-slice{
+  0%{transform:translateX(-4%)}
+  20%{transform:translateX(3%)}
+  40%{transform:translateX(-2%)}
+  60%{transform:translateX(5%)}
+  80%{transform:translateX(-1%)}
   100%{transform:translateX(0)}
 }
-@keyframes signal-flash{
-  0%,100%{opacity:0;clip-path:inset(38% 0 49% 0)}
-  30%{opacity:.25;clip-path:inset(23% 0 68% 0)}
-  60%{opacity:.12;clip-path:inset(66% 0 22% 0)}
+@keyframes black-signal-slice-reverse{
+  0%{transform:translateX(3%)}
+  25%{transform:translateX(-5%)}
+  50%{transform:translateX(2%)}
+  75%{transform:translateX(-3%)}
+  100%{transform:translateX(0)}
 }
 @media(prefers-reduced-motion:reduce){
   .nexus-glitch-overlay{display:none}
