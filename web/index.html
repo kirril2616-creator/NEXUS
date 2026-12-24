@@ -11,14 +11,14 @@
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="/flow.css?v=chat-first-20261224">
-<link rel="stylesheet" href="/chat-first.css?v=1">\n</head>
+<link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n</head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
     <button class="active" data-view="assistant" type="button"><span class="nav-icon">✳</span><span>Диалог</span></button>
     <button data-view="image-studio" type="button"><span class="nav-icon">▧</span><span>Image Lab</span></button>
-    <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
+    <button data-view="games" type="button"><span class="nav-icon">⌁</span><span>Games</span></button>\n    <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
     <button data-view="tasks" type="button"><span class="nav-icon">☷</span><span>Задачи</span></button>
     <button data-view="notes" type="button"><span class="nav-icon">⌑</span><span>Заметки</span></button>
     <div class="nav-spacer"></div>
@@ -82,6 +82,27 @@
         <div class="studio-footnote">LightCanvas: 10 стандартных изображений в сутки. Сброс в 00:00 UTC.</div>
       </section>
 
+      <section class="view games-view" id="view-games">
+        <div class="games-head"><div><div class="games-kicker">NEXUS / ARCADE</div><h1>Игровая зона<span>.</span></h1><p>Два режима. Никакой лишней суеты.</p></div><span class="games-count">02 ИГРЫ</span></div>
+        <div class="game-tabs" role="tablist" aria-label="Выбор игры">
+          <button class="game-tab active" type="button" data-game="snake" role="tab" aria-selected="true"><span class="game-tab-icon">↝</span><span><b>Snake</b><small>Собери максимум</small></span></button>
+          <button class="game-tab" type="button" data-game="blocks" role="tab" aria-selected="false"><span class="game-tab-icon">▦</span><span><b>Blocks</b><small>Собирай линии</small></span></button>
+        </div>
+        <section class="game-panel active" data-game-panel="snake" aria-label="Snake">
+          <div class="game-toolbar"><b class="game-name">Snake / Змейка</b><div class="game-meta"><div class="game-stat"><small>СЧЁТ</small><b id="snakeScore">0</b></div><div class="game-stat"><small>РЕКОРД</small><b id="snakeBest">0</b></div></div></div>
+          <div class="game-stage"><canvas id="snakeCanvas" class="game-canvas" width="400" height="400" aria-label="Игровое поле Snake"></canvas><div class="game-overlay" id="snakeOverlay"><b>Готов к раунду?</b><p>Собирай точки и не врезайся в себя.</p><button class="game-primary" id="snakeStart">Начать игру</button></div></div>
+          <div class="game-controls"><button class="game-control" data-snake-dir="up" aria-label="Вверх">↑</button></div>
+          <div class="game-controls" style="margin-top:6px"><button class="game-control" data-snake-dir="left" aria-label="Влево">←</button><button class="game-control" data-snake-dir="down" aria-label="Вниз">↓</button><button class="game-control" data-snake-dir="right" aria-label="Вправо">→</button><button class="game-control wide" id="snakePause">Пауза</button></div>
+          <p class="game-help">Управление: свайпы по полю, стрелки или кнопки. Рекорд сохраняется на устройстве.</p>
+        </section>
+        <section class="game-panel" data-game-panel="blocks" aria-label="Blocks">
+          <div class="game-toolbar"><b class="game-name">Blocks / Блоки</b><div class="game-meta"><div class="game-stat"><small>СЧЁТ</small><b id="blocksScore">0</b></div><div class="game-stat"><small>РЕКОРД</small><b id="blocksBest">0</b></div><div class="game-stat"><small>УРОВЕНЬ</small><b id="blocksLevel">1</b></div></div></div>
+          <div class="game-stage"><canvas id="blocksCanvas" class="game-canvas" width="240" height="480" aria-label="Игровое поле Blocks" style="aspect-ratio:1/2"></canvas><div class="game-overlay" id="blocksOverlay"><b>Собери линию</b><p>Укладывай фигуры, заполняй горизонтальные ряды.</p><button class="game-primary" id="blocksStart">Начать игру</button></div></div>
+          <div class="blocks-controls"><button class="game-control" id="blockLeft" aria-label="Влево">←</button><button class="game-control" id="blockRotate" aria-label="Повернуть">↻</button><button class="game-control" id="blockRight" aria-label="Вправо">→</button><button class="game-control" id="blockDown" aria-label="Вниз">↓</button><button class="game-control" id="blockDrop" aria-label="Сбросить фигуру">⇊</button></div>
+          <div class="game-controls"><button class="game-control wide" id="blocksPause">Пауза</button></div>
+          <p class="game-help">← → перемещение · ↑ поворот · ↓ ускорить · пробел сбросить фигуру.</p>
+        </section>
+      </section>
       <section class="view content-view calendar-view" id="view-calendar">
         <div class="page-heading"><div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL ORGANIZER</div><h1>Календарь<span>.</span></h1><p>Планы, встречи и важные даты в одном месте.</p></div>
         <div class="calendar-layout"><div class="calendar-main"><div class="calendar-toolbar"><button id="calendarPrev" type="button" aria-label="Предыдущий месяц">‹</button><h2 id="calendarMonth">Месяц</h2><button id="calendarNext" type="button" aria-label="Следующий месяц">›</button><button id="calendarToday" class="calendar-today" type="button">Сегодня</button></div><div class="calendar-weekdays"><span>ПН</span><span>ВТ</span><span>СР</span><span>ЧТ</span><span>ПТ</span><span>СБ</span><span>ВС</span></div><div id="calendarGrid" class="calendar-grid"></div></div>
@@ -97,5 +118,5 @@
   </div>
 </div>
 <div id="toast" class="toast"></div>
-<script src="/app.js?v=chat-first-20261224"></script>
+<script src="/app.js?v=chat-first-20261224"></script>\n<script src="/games.js?v=1"></script>
 </body></html>
