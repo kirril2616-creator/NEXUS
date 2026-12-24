@@ -56,9 +56,14 @@ async def start_handler(message: Message):
         return
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     if public_url:
-        keyboard = InlineKeyboardMarkup(inline_keyboard=[[
+        start_buttons = [
             InlineKeyboardButton(text="✦ Открыть NEXUS", web_app=WebAppInfo(url=public_url))
-        ]])
+        ]
+        if settings.admin_telegram_id and message.from_user and message.from_user.id == settings.admin_telegram_id:
+            start_buttons.append(
+                InlineKeyboardButton(text="⚙ Админ-панель", web_app=WebAppInfo(url=f"{public_url}/admin.html"))
+            )
+        keyboard = InlineKeyboardMarkup(inline_keyboard=[start_buttons])
         await message.answer(
             "Добро пожаловать в NEXUS AI.\n\nТвоё пространство для общения с AI, задач и заметок.",
             reply_markup=keyboard,
