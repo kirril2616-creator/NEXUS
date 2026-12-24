@@ -18,7 +18,7 @@ from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from datetime import datetime, timedelta
 from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
-from starlette.responses import StreamingResponse
+from starlette.responses import HTMLResponse, StreamingResponse
 from google import genai
 from google.genai import types
 
@@ -187,16 +187,69 @@ app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 
 @app.middleware("http")
 async def disable_static_asset_cache(request: Request, call_next):
+    path = request.url.path
+    admin_routes = {"/admin.html", "/admin.js", "/health", "/telegram/webhook"}
+    is_admin_api = path.startswith("/api/admin/")
+
+    # Keep the admin panel available so maintenance can be switched off.
+    # Regular visitors get a dedicated full-page maintenance screen instead
+    # of the partially working Mini App and its static assets.
+    if (
+        request.method in {"GET", "HEAD"}
+        and path not in admin_routes
+        and not is_admin_api
+        and not path.startswith("/api/")
+        and await is_maintenance_active()
+    ):
+        maintenance_html = """<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#050505">
+  <title>NEXUS AI · Техническое обслуживание</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body { min-height: 100%; margin: 0; }
+    body {
+      min-height: 100vh;
+      display: grid;
+      place-items: center;
+      padding: 28px 18px;
+      background: #050505;
+      color: #f5f5f5;
+      font-family: Inter, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+    main { width: min(100%, 620px); display: flex; flex-direction: column; align-items: center; text-align: center; gap: 22px; }
+    img { display: block; width: min(78vw, 340px); height: min(78vw, 340px); object-fit: contain; }
+    h1 { margin: 0; font-size: clamp(25px, 6vw, 42px); line-height: 1.12; font-weight: 850; letter-spacing: -0.045em; }
+    p { margin: -10px 0 0; color: #a3a3a3; font-size: clamp(14px, 3.5vw, 17px); letter-spacing: .02em; }
+  </style>
+</head>
+<body>
+  <main>
+    <img src="https://ih1.redbubble.net/image.5985156504.4707/st%2Csmall%2C507x507-pad%2C600x600%2Cf8f8f8.jpg" alt="Обезьяна показывает средние пальцы">
+    <h1>Пошел нахуй отсюда.</h1>
+    <p>Идёт тех.обслуживание</p>
+  </main>
+</body>
+</html>"""
+        return HTMLResponse(
+            content=maintenance_html,
+            status_code=503,
+            headers={"Cache-Control": "no-store, no-cache, must-revalidate, max-age=0"},
+        )
+
     response = await call_next(request)
-    if request.url.path in {"/", "/index.html", "/app.js", "/style.css", "/games.js", "/admin.html", "/admin.js"}:
+    if path in {"/", "/index.html", "/app.js", "/style.css", "/games.js", "/admin.html", "/admin.js"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
-    if response.status_code >= 500 and request.url.path.startswith("/api/") and database.ready():
+    if response.status_code >= 500 and path.startswith("/api/") and database.ready():
         try:
             await database.add_admin_event(
                 "error", "API",
-                f"{request.method} {request.url.path} returned HTTP {response.status_code}",
+                f"{request.method} {path} returned HTTP {response.status_code}",
             )
         except Exception:
             logger.exception("Could not record API error in admin event log")
