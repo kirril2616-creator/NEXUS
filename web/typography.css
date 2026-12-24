@@ -50,3 +50,29 @@ input,textarea,select{font-size:16px}
  .game-help{font-size:11px}
 }
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
+
+
+/* Subtle New Year snowfall overlay */
+body::after{
+  content:"";
+  position:fixed;
+  inset:-110vh 0 0;
+  z-index:9998;
+  pointer-events:none;
+  opacity:.58;
+  background-image:
+    radial-gradient(2px 2px at 24px 36px,rgba(255,255,255,.9) 99%,transparent),
+    radial-gradient(1.5px 1.5px at 118px 164px,rgba(255,255,255,.8) 99%,transparent),
+    radial-gradient(2.5px 2.5px at 212px 92px,rgba(255,255,255,.75) 99%,transparent),
+    radial-gradient(1px 1px at 304px 218px,rgba(255,255,255,.85) 99%,transparent),
+    radial-gradient(2px 2px at 370px 48px,rgba(255,255,255,.7) 99%,transparent);
+  background-size:390px 260px;
+  animation:nexus-snowfall 19s linear infinite;
+}
+@keyframes nexus-snowfall{
+  from{transform:translate3d(0,-10vh,0)}
+  to{transform:translate3d(24px,110vh,0)}
+}
+@media(prefers-reduced-motion:reduce){
+  body::after{animation:none;inset:0;opacity:.28}
+}
