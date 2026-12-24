@@ -34,19 +34,36 @@ const challengeRand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 function challengeMake(){
  if(challengeActive||snakeState!=="playing"||snake.length<10)return;
  const occupied=new Set(snake.map(p=>p.x+","+p.y));
- const start={x:(snake[0].x+sd.x*2+N*2)%N,y:(snake[0].y+sd.y*2+N*2)%N};
- if(occupied.has(start.x+","+start.y))return challengeScheduleNext();
- const path=[start],seen=new Set([start.x+","+start.y]);
- const wanted=challengeRand(6,8);
- while(path.length<wanted){
-  const p=path[path.length-1];
-  const dirs=[[1,0],[-1,0],[0,1],[0,-1]].sort(()=>Math.random()-.5);
-  const choices=dirs.map(([dx,dy])=>({x:(p.x+dx+N)%N,y:(p.y+dy+N)%N})).filter(q=>!seen.has(q.x+","+q.y)&&!occupied.has(q.x+","+q.y));
-  if(!choices.length)break;
-  const q=choices[0];path.push(q);seen.add(q.x+","+q.y);
+ // Простые ломаные с прямыми углами: «Г» и «П».
+ const patterns=[
+  [[0,0],[1,0],[2,0],[3,0],[3,1],[3,2]],
+  [[0,0],[0,1],[0,2],[1,2],[2,2],[2,1],[2,0]]
+ ];
+ const base=patterns[challengeRand(0,patterns.length-1)];
+ const turns=challengeRand(0,3),mirror=challengeRand(0,1);
+ const transformed=base.map(([x,y])=>{
+  if(mirror)x=-x;
+  for(let i=0;i<turns;i++)[x,y]=[-y,x];
+  return [x,y];
+ });
+ const minX=Math.min(...transformed.map(p=>p[0]));
+ const maxX=Math.max(...transformed.map(p=>p[0]));
+ const minY=Math.min(...transformed.map(p=>p[1]));
+ const maxY=Math.max(...transformed.map(p=>p[1]));
+ const headStart={x:(snake[0].x+sd.x*2+N*2)%N,y:(snake[0].y+sd.y*2+N*2)%N};
+ const candidates=[];
+ for(let ox=0;ox<N;ox++)for(let oy=0;oy<N;oy++){
+  const path=transformed.map(([x,y])=>({x:(ox+x-minX+N*2)%N,y:(oy+y-minY+N*2)%N}));
+  const keys=path.map(p=>p.x+","+p.y);
+  if(new Set(keys).size!==path.length||path.some(p=>occupied.has(p.x+","+p.y)))continue;
+  const distance=Math.abs(path[0].x-headStart.x)+Math.abs(path[0].y-headStart.y);
+  candidates.push({path,distance});
  }
- if(path.length<6)return challengeScheduleNext();
- challengeTarget=path;challengeProgress=0;challengeActive=true;
+ if(!candidates.length)return challengeScheduleNext();
+ candidates.sort((a,b)=>a.distance-b.distance);
+ const near=candidates.filter(c=>c.distance<=candidates[0].distance+3);
+ challengeTarget=near[challengeRand(0,near.length-1)].path;
+ challengeProgress=0;challengeActive=true;
  challengeDeadline=Date.now()+challengeRand(10,15)*1000;
  challengeClock=setInterval(()=>{if(Date.now()>=challengeDeadline)challengeFinish(false);},200);
  snakeDraw();
