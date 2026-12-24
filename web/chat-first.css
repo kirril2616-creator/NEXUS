@@ -106,3 +106,6 @@ main{width:100%;max-width:none;margin:0 auto}
 }
 @media(max-height:650px) and (max-width:680px){.chat-header{height:52px;min-height:52px;flex-basis:52px}.model-status-line{height:22px;min-height:22px;flex-basis:22px}.chat-bottom{padding-top:4px}.suggestions{margin-bottom:3px}.chat-disclaimer{display:none}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
+
+/* The drawer contains every secondary workspace. */
+.mobile-nav>button[data-view="tasks"],.mobile-nav>button[data-view="notes"]{display:flex}
