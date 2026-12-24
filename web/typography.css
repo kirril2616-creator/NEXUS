@@ -1,0 +1,52 @@
+/* NEXUS global typography pass: readable on compact phones */
+:root{font-size:16px}
+body{font-size:15px;line-height:1.55}
+button,input,textarea,select{font-size:15px}
+.topbar .brand-word{font-size:16px}
+.topbar .brand-caption{font-size:11px}
+.mobile-nav>button,.mobile-nav>button>span:last-child{font-size:14px}
+.mobile-nav .nav-icon{font-size:18px}
+.chat-title-kicker,.model-picker-heading,.chat-disclaimer,.model-status-line{font-size:11px}
+.chat-title>b{font-size:16px}
+.model-picker-button,.model-choice{font-size:14px}
+.model-choice b{font-size:14px}
+.model-choice small,.model-choice i{font-size:12px}
+.welcome-message h2{font-size:26px}
+.welcome-message p{font-size:15px;line-height:1.6}
+.message{font-size:16px;line-height:1.7}
+.message-avatar{font-size:13px}
+.suggestion{font-size:12px;padding:8px 12px}
+.chat-compose input{font-size:16px}
+.chat-disclaimer{font-size:10px}
+.page-heading>p,.games-head p{font-size:15px}
+.games-kicker,.games-count{font-size:11px}
+.game-tab b{font-size:15px}
+.game-tab small{font-size:11px}
+.game-stat small{font-size:10px}
+.game-help{font-size:12px}
+.game-control.wide,.game-primary{font-size:12px}
+.settings-row,.settings-panel,.calendar-view,.studio-layout,.image-studio-form,.simple-form,.note-form{font-size:15px}
+.settings-row small,.settings-panel small,.calendar-cell small,.entry small,.note-entry small{font-size:12px}
+input,textarea,select{font-size:16px}
+@media(max-width:680px){
+ body{font-size:15px}
+ .topbar .brand-word{font-size:16px}
+ .topbar .brand-caption{font-size:10px}
+ .mobile-nav>button,.mobile-nav>button>span:last-child{font-size:14px}
+ .chat-title-kicker{font-size:10px}
+ .chat-title>b{font-size:15px}
+ .model-picker-button{font-size:12px;max-width:150px}
+ .model-status-line{font-size:10px}
+ .message{font-size:15px;line-height:1.65}
+ .welcome-message h2{font-size:24px}
+ .welcome-message p{font-size:14px}
+ .suggestion{font-size:11px}
+ .chat-compose input{font-size:16px}
+ .chat-disclaimer{font-size:9px}
+ .page-heading h1{font-size:clamp(38px,11vw,48px)}
+ .games-head p{font-size:13px}
+ .game-tab b{font-size:14px}
+ .game-tab small{font-size:10px}
+ .game-help{font-size:11px}
+}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto}}
