@@ -231,3 +231,48 @@ main{width:100%;max-width:none;margin:0 auto}
 @keyframes intro-halo{0%{opacity:0;transform:translate(-50%,-50%) scale(.92)}35%{opacity:1}100%{opacity:0;transform:translate(-50%,-50%) scale(1.12)}}
 @keyframes intro-progress{to{transform:scaleX(1)}}
 @media(prefers-reduced-motion:reduce){.nexus-intro{display:none}}
+
+
+/* NEXUS ENTRY GATE / OBSIDIAN SEQUENCE */
+.nexus-intro{position:fixed;z-index:9999;inset:0;display:grid;place-items:center;overflow:hidden;isolation:isolate;background:radial-gradient(ellipse at 50% 46%,#171717 0%,#080808 38%,#000 78%);opacity:1;visibility:visible;transition:opacity .68s cubic-bezier(.72,0,.2,1),visibility .68s}
+.nexus-intro:before{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:repeating-linear-gradient(0deg,#fff000 0px,#fff000 1px,transparent 1px,transparent 4px);opacity:.018;mix-blend-mode:screen}
+.nexus-intro:after{content:"";position:absolute;inset:0;z-index:-1;pointer-events:none;background:radial-gradient(ellipse at center,transparent 24%,#000 100%),linear-gradient(115deg,transparent 0 48%,#ffffff05 49%,transparent 50% 100%)}
+.nexus-entry{position:relative;z-index:2;display:flex;flex-direction:column;align-items:center;gap:0;text-align:center;transition:opacity .5s ease,transform .65s cubic-bezier(.7,0,.2,1),filter .5s}
+.nexus-entry-kicker{margin-bottom:34px;color:#666;font:600 9px "DM Sans",sans-serif;letter-spacing:.34em}
+.nexus-enter{position:relative;width:124px;height:124px;display:grid;place-items:center;padding:0;border:0;border-radius:50%;background:transparent;color:#fff;cursor:pointer;-webkit-tap-highlight-color:transparent;animation:entry-pulse 3.1s ease-in-out infinite}
+.nexus-enter:before{content:"";position:absolute;inset:-13px;border:1px solid #ffffff12;border-radius:50%;transition:border-color .3s,transform .3s}
+.nexus-enter:after{content:"";position:absolute;inset:-24px;border:1px solid #ffffff08;border-radius:50%;transition:border-color .3s,transform .3s}
+.nexus-enter:active{transform:scale(.94)}
+.nexus-enter:active:before{transform:scale(.94);border-color:#ffffff55}
+.nexus-enter-ring{position:absolute;inset:0;border:1px solid #ffffff66;border-radius:50%;animation:entry-rotate 13s linear infinite}
+.nexus-enter-ring:before{content:"";position:absolute;top:13px;left:20px;width:4px;height:4px;border-radius:50%;background:#fff;box-shadow:0 0 12px 2px #fff8}
+.nexus-enter-ring-inner{inset:10px;border-color:#ffffff20;animation-direction:reverse;animation-duration:19s}
+.nexus-enter-ring-inner:before{top:auto;left:auto;right:7px;bottom:23px;width:3px;height:3px;opacity:.6}
+.nexus-enter-core{width:76px;height:76px;display:grid;place-items:center;border:1px solid #ffffff45;border-radius:50%;background:radial-gradient(circle at 50% 34%,#303030 0%,#111 52%,#050505 100%);box-shadow:inset 0 0 28px #ffffff10,0 0 28px #ffffff0b;color:#f4f4f4;font:500 36px "Space Grotesk",sans-serif;letter-spacing:-.1em;padding-right:4px;text-shadow:0 0 22px #fff7}
+.nexus-entry-title{margin-top:38px;color:#eee;font:600 11px "Space Grotesk",sans-serif;letter-spacing:.32em;padding-left:.32em}
+.nexus-entry-hint{margin-top:12px;color:#666;font:500 8px "DM Sans",sans-serif;letter-spacing:.2em;padding-left:.2em}
+.nexus-intro-sequence{position:absolute;z-index:1;display:flex;flex-direction:column;align-items:center;opacity:0;visibility:hidden;transform:translateY(12px) scale(.97);filter:blur(8px);pointer-events:none}
+.nexus-intro.is-started .nexus-entry{opacity:0;transform:scale(1.08);filter:blur(10px);pointer-events:none}
+.nexus-intro.is-started .nexus-intro-sequence{visibility:visible;animation:sequence-arrive .9s cubic-bezier(.2,.75,.25,1) forwards}
+.nexus-intro-emblem{position:relative;width:108px;height:108px;display:grid;place-items:center;margin-bottom:30px}
+.nexus-intro-ring{position:absolute;inset:0;border:1px solid #ffffff55;border-radius:50%;animation:intro-ring 5s linear infinite}
+.nexus-intro-ring:before{content:"";position:absolute;top:8px;left:13px;width:5px;height:5px;border-radius:50%;background:#fff;box-shadow:0 0 16px #fff}
+.nexus-intro-ring-inner{inset:12px;border-color:#ffffff20;animation-direction:reverse;animation-duration:8s}
+.nexus-intro-ring-inner:before{top:auto;left:auto;right:4px;bottom:19px;width:3px;height:3px;opacity:.7}
+.nexus-intro-core{width:66px;height:66px;display:grid;place-items:center;border:1px solid #ffffff45;border-radius:50%;background:radial-gradient(circle at 50% 35%,#292929 0%,#080808 72%);box-shadow:0 0 60px #ffffff16,inset 0 0 24px #ffffff0c;color:#fff;font:500 34px "Space Grotesk",sans-serif;letter-spacing:-.08em}
+.nexus-intro-wordmark{font:700 22px "Space Grotesk",sans-serif;letter-spacing:.42em;padding-left:.42em;color:#f5f5f5;opacity:0;animation:intro-wordmark .7s .2s ease forwards}
+.nexus-intro-wordmark span{color:#777}
+.nexus-intro-caption{margin-top:12px;font:500 8px "DM Sans",sans-serif;letter-spacing:.34em;padding-left:.34em;color:#777;opacity:0;animation:intro-wordmark .7s .42s ease forwards}
+.nexus-intro-progress{width:112px;height:1px;margin-top:34px;overflow:hidden;background:#ffffff18;opacity:0;animation:intro-wordmark .4s .45s ease forwards}
+.nexus-intro-progress span{display:block;width:100%;height:100%;background:#eee;transform:scaleX(0);transform-origin:left;animation:intro-progress 4.8s .2s cubic-bezier(.2,.7,.25,1) forwards}
+.nexus-intro-code{margin-top:13px;color:#505050;font:500 7px "DM Sans",sans-serif;letter-spacing:.28em;opacity:0;animation:intro-wordmark .5s .65s ease forwards}
+.nexus-intro.is-leaving{opacity:0;visibility:hidden;pointer-events:none}
+.nexus-intro.is-leaving .nexus-intro-sequence{transform:translateY(-16px) scale(1.02);filter:blur(5px);transition:transform .55s,filter .55s}
+@keyframes entry-pulse{0%,100%{filter:drop-shadow(0 0 5px #ffffff0a)}50%{filter:drop-shadow(0 0 17px #ffffff2b)}}
+@keyframes entry-rotate{to{transform:rotate(360deg)}}
+@keyframes sequence-arrive{to{opacity:1;transform:translateY(0) scale(1);filter:blur(0)}}
+@keyframes intro-wordmark{to{opacity:1}}
+@keyframes intro-ring{to{transform:rotate(360deg)}}
+@keyframes intro-progress{to{transform:scaleX(1)}}
+@media(max-width:420px){.nexus-enter{width:116px;height:116px}.nexus-entry-kicker{margin-bottom:30px}.nexus-intro-emblem{width:96px;height:96px}.nexus-intro-core{width:60px;height:60px}}
+@media(prefers-reduced-motion:reduce){.nexus-intro{display:none}}
