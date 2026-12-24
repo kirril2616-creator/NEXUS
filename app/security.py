@@ -2,6 +2,7 @@ import hashlib, hmac, json
 from urllib.parse import parse_qsl
 from fastapi import Header, HTTPException
 from .config import get_settings
+from . import database
 
 def validate_telegram_init_data(init_data: str) -> dict:
     settings = get_settings()
@@ -24,7 +25,7 @@ def validate_telegram_init_data(init_data: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid Telegram user")
     return {"user": user}
 
-def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
+async def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
     payload = validate_telegram_init_data(x_telegram_init_data)
     user = payload.get("user") or {}
     user_id = int(user.get("id", 0))
@@ -33,4 +34,6 @@ def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
         raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
     if not user_id:
         raise HTTPException(status_code=401, detail="Telegram user ID missing")
+    if not await database.claim_access_slot(user_id):
+        raise HTTPException(status_code=403, detail="NEXUS is currently limited to two Telegram accounts")
     return {"id": user_id, "username": user.get("username")}
