@@ -223,17 +223,21 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
                 "parts": [{
                     "text": text,
                     "speechMetadata": {
-                        "style": "A clear, calm, confident masculine Russian voice. Natural conversational delivery, crisp articulation, steady pace, subtle futuristic character. No exaggerated emotion."
+                        "style": "Clear, calm, confident Russian narration. Natural conversational delivery, crisp articulation, steady pace, subtle futuristic character."
                     }
                 }]
             }],
             "generationConfig": {
                 "responseModalities": ["AUDIO"],
                 "speechConfig": {
-                    "voiceConfig": {"voice": "Puck"},
+                    "voiceConfig": {
+                        "prebuiltVoiceConfig": {"voiceName": "Charon"}
+                    },
                     "languageCode": "ru-RU"
                 },
-                "responseFormat": {"mimeType": "AUDIO_MP3", "sampleRate": 44100}
+                "responseFormat": [{
+                    "audio": {"mimeType": "AUDIO_MP3", "sampleRate": 44100}
+                }]
             }
         }
         timeout = httpx.Timeout(90.0, connect=12.0)
@@ -246,8 +250,12 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
                 json=payload,
             ) as response:
                 if response.status_code >= 400:
-                    detail = (await response.aread()).decode("utf-8", "replace")
-                    raise RuntimeError(f"Google Gemini TTS HTTP {response.status_code}: {detail[:500]}")
+                    try:
+                        error_body = await response.json()
+                    except Exception:
+                        error_body = {"raw": (await response.aread()).decode("utf-8", "replace")[:1200]}
+                    message = error_body.get("error", {}).get("message") or str(error_body)[:1200]
+                    raise RuntimeError(f"Google Gemini TTS HTTP {response.status_code}: {message}")
                 async for line in response.aiter_lines():
                     if not line.startswith("data:"):
                         continue
