@@ -217,7 +217,7 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
 
     async def audio_stream():
         try:
-            communicate = edge_tts.Communicate(text, "ru-RU-DmitryNeural")
+            communicate = edge_tts.Communicate(text, "ru-RU-DmitryNeural", rate="+25%")
             async for chunk in communicate.stream():
                 if chunk.get("type") == "audio" and chunk.get("data"):
                     yield chunk["data"]
