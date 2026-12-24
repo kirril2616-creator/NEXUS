@@ -11,7 +11,7 @@ const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let speechCurrentText="";
-let speechCurrentButton=null;
+let speechCurrentButton=null;\nlet speechAudio=null,speechAbortController=null,speechObjectUrl=null;
 let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
@@ -142,22 +142,38 @@ async function loadHistory(provider=activeProvider){
     toast("Не удалось загрузить историю: "+error.message);
   }
 }
-function stopMessageSpeech(){
-  if("speechSynthesis" in window)window.speechSynthesis.cancel();
+async function stopMessageSpeech(){
+  if(speechAbortController){speechAbortController.abort();speechAbortController=null}
+  if(speechAudio){speechAudio.pause();speechAudio.removeAttribute("src");speechAudio.load();speechAudio=null}
+  if(speechObjectUrl){URL.revokeObjectURL(speechObjectUrl);speechObjectUrl=null}
   if(speechCurrentButton){speechCurrentButton.textContent="🔊 Озвучить";speechCurrentButton.classList.remove("speaking")}
   speechCurrentButton=null;speechCurrentText="";
 }
-function speakMessage(text,button){
-  if(!("speechSynthesis" in window)){toast("Озвучивание не поддерживается этим браузером");return}
+async function speakMessage(text,button){
   if(speechCurrentText===text){stopMessageSpeech();return}
   stopMessageSpeech();
-  const utterance=new SpeechSynthesisUtterance(text);
-  utterance.lang="ru-RU";utterance.rate=1;utterance.pitch=1;
   speechCurrentText=text;speechCurrentButton=button;
-  button.textContent="■ Остановить";button.classList.add("speaking");
-  utterance.onend=()=>{if(speechCurrentText===text)stopMessageSpeech()};
-  utterance.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось озвучить ответ")}};
-  window.speechSynthesis.speak(utterance);
+  speechAbortController=new AbortController();
+  button.textContent="… Загружаю";button.classList.add("speaking");
+  try{
+    const response=await fetch("/api/tts",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({text:text.slice(0,4000)}),
+      signal:speechAbortController.signal
+    });
+    if(!response.ok){let detail="Не удалось создать озвучивание";try{detail=(await response.json()).detail||detail}catch{}throw Error(detail)}
+    const blob=await response.blob();
+    if(speechAbortController?.signal.aborted||speechCurrentText!==text)return;
+    speechObjectUrl=URL.createObjectURL(blob);
+    speechAudio=new Audio(speechObjectUrl);
+    speechAudio.onended=()=>{if(speechCurrentText===text)stopMessageSpeech()};
+    speechAudio.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось воспроизвести аудио")} };
+    button.textContent="■ Остановить";
+    await speechAudio.play();
+  }catch(error){
+    if(error.name!=="AbortError"&&speechCurrentText===text){stopMessageSpeech();toast("Озвучивание: "+error.message)}
+  }
 }
 function drawHistory(){
   const box=$("chatMessages");box.replaceChildren();
