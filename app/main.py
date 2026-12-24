@@ -148,6 +148,9 @@ class ImageAttachment(BaseModel):
     mime_type: str
     data: str = Field(min_length=1, max_length=7_000_000)
 
+class SpeechRequest(BaseModel):
+    text: str = Field(min_length=1, max_length=4000)
+
 class ChatRequest(BaseModel):
     provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
     model: str | None = Field(default=None, max_length=120)
@@ -197,6 +200,27 @@ def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
             raise HTTPException(status_code=413, detail="Размер одного изображения не должен превышать 5 МБ.")
         decoded.append((image.mime_type, raw))
     return decoded
+
+@app.post("/api/tts")
+async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)):
+    try:
+        import edge_tts
+        audio = bytearray()
+        communicate = edge_tts.Communicate(data.text.strip(), "ru-RU-DmitryNeural")
+        async for chunk in communicate.stream():
+            if chunk.get("type") == "audio":
+                audio.extend(chunk.get("data", b""))
+        if not audio:
+            raise RuntimeError("TTS provider returned empty audio")
+        return Response(
+            content=bytes(audio),
+            media_type="audio/mpeg",
+            headers={"Cache-Control": "no-store"},
+        )
+    except Exception as exc:
+        logger.exception("Text-to-speech generation failed for user %s", user["id"])
+        raise HTTPException(status_code=502, detail="Не удалось создать голосовую озвучку. Попробуй позже.") from exc
+
 
 @app.get("/api/assistant/history")
 async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
