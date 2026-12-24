@@ -29,7 +29,7 @@ let st=null;sc.addEventListener("touchstart",e=>{const t=e.changedTouches[0];st=
 // NEXUS CHALLENGES — trace the pattern with the Snake itself
 let challengeSchedule=0,challengeClock=0,challengeDeadline=0;
 let challengeTarget=[],challengeProgress=0,challengeActive=false;
-let snakeSpeedFactor=1,snakeInvulnerableUntil=0,snakeBlindUntil=0,snakeBonusLength=0;
+let snakeSpeedFactor=1,snakeSpeedUntil=0,snakeInvulnerableUntil=0,snakeBlindUntil=0,snakeBonusLength=0;
 let snakeBombs=[],snakeBombUntil=0,snakeExtraFood=[],snakeTripleUntil=0;
 const challengeRand=(a,b)=>Math.floor(Math.random()*(b-a+1))+a;
 function challengeMake(){
