@@ -32,3 +32,7 @@ main{width:100%;max-width:1800px;margin:0 auto}.view{display:none}.view.active{d
 
 .message-actions button.speaking{color:#fff;border-color:#777;background:#202020}
 .message-actions button{transition:color .18s ease,border-color .18s ease,background .18s ease}
+
+/* Automatic answer playback toggle */
+.auto-speech-button{width:34px;height:34px;flex:0 0 34px;border:0;background:transparent;color:#888;font-size:14px;letter-spacing:-2px;transition:color .18s ease,background .18s ease}.auto-speech-button:hover,.auto-speech-button.active{color:#fff;background:#1a1a1a}.auto-speech-button.active{box-shadow:inset 0 -2px 0 #eee}
+@media(max-width:680px){.auto-speech-button{width:29px;height:31px;flex-basis:29px;font-size:13px}}
