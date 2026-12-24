@@ -29,8 +29,30 @@ button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.danger{border-
 .empty{color:#777;font-size:12px;padding:12px 0}.notice{color:#777;font-size:10px;line-height:1.6;margin-top:18px}
 @media(max-width:850px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){main{padding:20px 12px 45px}.admin-grid,.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.maintenance{align-items:flex-start;flex-direction:column}.messages{max-height:none}.users{grid-template-columns:1fr 1fr}.stat-value{font-size:20px}}
+
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#000;color:#f5f5f5}
+html,body{background:#000!important}
+.admin-boot{position:fixed;z-index:9999;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;background:#000;opacity:1;visibility:visible;pointer-events:none;animation:admin-boot-out .55s 1.35s ease forwards}
+.admin-boot-label{font:600 10px/1.4 Inter,system-ui,sans-serif;letter-spacing:.28em;color:#eee;opacity:0;animation:admin-boot-text .45s .22s ease forwards}
+.admin-boot-track{width:min(210px,55vw);height:1px;background:#ffffff18;overflow:hidden}
+.admin-boot-track span{display:block;width:100%;height:100%;background:#eee;transform:scaleX(0);transform-origin:left;animation:admin-boot-line .95s .35s cubic-bezier(.2,.7,.25,1) forwards}
+.admin-boot-sub{font:500 8px/1.4 ui-monospace,monospace;letter-spacing:.2em;color:#666;opacity:0;animation:admin-boot-text .4s .48s ease forwards}
+@keyframes admin-boot-text{to{opacity:1}}
+@keyframes admin-boot-line{to{transform:scaleX(1)}}
+@keyframes admin-boot-out{to{opacity:0;visibility:hidden}}
+body.admin-booting main{opacity:0;transform:translateY(8px)}
+main{transition:opacity .55s ease,transform .55s cubic-bezier(.2,.7,.25,1)}
+body.admin-ready main{opacity:1;transform:none}
+body.admin-ready .top{animation:admin-section-in .48s .02s both}
+body.admin-ready .dashboard{animation:admin-section-in .5s .12s both}
+body.admin-ready .layout{animation:admin-section-in .5s .24s both}
+.stat,.panel{background:#080808;border-color:#202020}
+.stat{background:#090909}
+.panel{background:#050505}
+@keyframes admin-section-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+@media(prefers-reduced-motion:reduce){.admin-boot{display:none!important}body.admin-booting main{opacity:1;transform:none}main,.top,.dashboard,.layout{animation:none!important;transition:none!important}}
 </style></head>
-<body><main>
+<body><div class="admin-boot" aria-hidden="true"><div class="admin-boot-label">AUTHORIZATION VERIFIED</div><div class="admin-boot-track"><span></span></div><div class="admin-boot-sub">NEXUS CORE · ADMIN SESSION</div></div><main>
 <div class="top"><div><h1>NEXUS / ADMIN</h1><div class="sub">Центр управления и мониторинга</div></div><span class="pill">PRIVATE ACCESS</span></div>
 <section class="dashboard">
 <div class="stats" id="overviewCards">
