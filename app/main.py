@@ -33,10 +33,16 @@ dp = Dispatcher()
 bot: Bot | None = None
 chat_history: dict[object, list[dict[str, str]]] = {}
 
-def allowed(message: Message) -> bool:
-    return not settings.allowed_ids or (
-        message.from_user is not None and message.from_user.id in settings.allowed_ids
-    )
+async def allowed(message: Message) -> bool:
+    if not message.from_user:
+        return False
+    if settings.allowed_ids and message.from_user.id not in settings.allowed_ids:
+        return False
+    try:
+        return await database.claim_access_slot(message.from_user.id)
+    except Exception:
+        logger.exception("Failed to check Telegram account access")
+        return False
 
 async def send_long_message(message: Message, text: str) -> None:
     for start in range(0, len(text), 4000):
@@ -45,8 +51,8 @@ async def send_long_message(message: Message, text: str) -> None:
 @dp.message(CommandStart())
 async def start_handler(message: Message):
     logger.info("Telegram /start command received")
-    if not allowed(message):
-        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+    if not await allowed(message):
+        await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
     public_url = os.getenv("RENDER_EXTERNAL_URL", "").rstrip("/")
     if public_url:
@@ -62,8 +68,8 @@ async def start_handler(message: Message):
 
 @dp.message(Command("reset"))
 async def reset_handler(message: Message):
-    if not allowed(message):
-        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+    if not await allowed(message):
+        await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
     if message.from_user:
         chat_history.pop(message.from_user.id, None)
@@ -71,8 +77,8 @@ async def reset_handler(message: Message):
 
 @dp.message(F.text)
 async def chat_handler(message: Message):
-    if not allowed(message):
-        await message.answer("Доступ к NEXUS для этого аккаунта не открыт.")
+    if not await allowed(message):
+        await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
     if not message.from_user or not message.text:
         return
