@@ -10,6 +10,8 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
+let speechCurrentText="";
+let speechCurrentButton=null;
 let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
@@ -53,6 +55,7 @@ function toggleTools(force){
   $("chatBack")?.setAttribute("aria-expanded",String(open));
 }
 function go(view){
+  if(view!=="assistant")stopMessageSpeech();
   toggleTools(false);
   if(view!=="voice"&&voiceSocket)stopVoice();
   if(view!=="assistant"){ $("chatInput")?.blur(); closeModelPicker(); }
@@ -139,6 +142,23 @@ async function loadHistory(provider=activeProvider){
     toast("Не удалось загрузить историю: "+error.message);
   }
 }
+function stopMessageSpeech(){
+  if("speechSynthesis" in window)window.speechSynthesis.cancel();
+  if(speechCurrentButton){speechCurrentButton.textContent="🔊 Озвучить";speechCurrentButton.classList.remove("speaking")}
+  speechCurrentButton=null;speechCurrentText="";
+}
+function speakMessage(text,button){
+  if(!("speechSynthesis" in window)){toast("Озвучивание не поддерживается этим браузером");return}
+  if(speechCurrentText===text){stopMessageSpeech();return}
+  stopMessageSpeech();
+  const utterance=new SpeechSynthesisUtterance(text);
+  utterance.lang="ru-RU";utterance.rate=1;utterance.pitch=1;
+  speechCurrentText=text;speechCurrentButton=button;
+  button.textContent="■ Остановить";button.classList.add("speaking");
+  utterance.onend=()=>{if(speechCurrentText===text)stopMessageSpeech()};
+  utterance.onerror=()=>{if(speechCurrentText===text){stopMessageSpeech();toast("Не удалось озвучить ответ")}};
+  window.speechSynthesis.speak(utterance);
+}
 function drawHistory(){
   const box=$("chatMessages");box.replaceChildren();
   if(!history.length){
@@ -161,6 +181,12 @@ function drawHistory(){
         catch{const area=document.createElement("textarea");area.value=item.text;area.style.position="fixed";area.style.opacity="0";document.body.append(area);area.select();try{document.execCommand("copy");copy.textContent="Скопировано";setTimeout(()=>copy.textContent="Копировать",1400)}catch{toast("Не удалось скопировать текст")}area.remove()}
       };
       actions.append(copy);
+      if(item.from==="bot"){
+        const speak=document.createElement("button");speak.type="button";speak.textContent="🔊 Озвучить";
+        speak.setAttribute("aria-label","Озвучить ответ");
+        speak.onclick=()=>speakMessage(item.text,speak);
+        actions.append(speak);
+      }
       if(item.from==="user"){
         const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
         edit.onclick=()=>{
@@ -181,6 +207,7 @@ function drawHistory(){
 }
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
+  stopMessageSpeech();
   if(!["gemini","mistral","groq","vaaya","codex"].includes(provider))return;
   if(activeProvider===provider&&provider!=="vaaya")return;
   if(activeProvider==="gemini")geminiHistory=history;
@@ -299,22 +326,6 @@ async function sendMessage(value,images=[],editMeta=null){
   try{
     const isCodex=activeProvider==="codex";
     const provider=activeProvider;
-    const identityModel=provider==="vaaya"?selectedVaayaModel:null;
-    const identityKey=provider+":"+(identityModel||"default");
-    if(!isCodex&&!identityChecks.has(identityKey)){
-      try{
-        const identityResponse=await fetch("/api/assistant/identity",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({provider,model:identityModel})});
-        const identityRaw=await identityResponse.text();let identityData;
-        try{identityData=JSON.parse(identityRaw)}catch{throw Error("Некорректный ответ проверки")}
-        if(!identityResponse.ok)throw Error(identityData.detail||"HTTP "+identityResponse.status);
-        identityChecks.set(identityKey,identityData);
-      }catch(error){identityChecks.set(identityKey,{error:error.message});}
-      const checked=identityChecks.get(identityKey);
-      let identityText;
-      if(checked.error) identityText="ПРОВЕРКА МОДЕЛИ · не удалось выполнить: "+checked.error;
-      else identityText="ПРОВЕРКА МОДЕЛИ\nЗапрошена: "+(checked.requested_model||"неизвестно")+"\nAPI сообщил: "+(checked.api_model||"идентификатор не раскрыт")+"\nСамоидентификация: "+(checked.self_report||"нет ответа")+"\n\nВажно: самоописание модели не является доказательством. Надёжнее всего технический идентификатор, возвращённый API.";
-      history.splice(history.length-1,0,{text:identityText,from:"system",identity:true});drawHistory();
-    }
     const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
     const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
     const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
