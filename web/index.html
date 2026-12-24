@@ -10,16 +10,13 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/flow.css?v=flow-20261223">
-</head>
+<link rel="stylesheet" href="/flow.css?v=chat-first-20261224">
+<link rel="stylesheet" href="/chat-first.css?v=1">\n</head>
 <body>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
-  <aside class="mobile-nav" aria-label="Основная навигация">
-    <a class="nav-brand" href="#" data-view="home" aria-label="NEXUS"><span class="brand-symbol">N<span>•</span></span></a>
-    <div class="nav-divider"></div>
-    <button class="active" data-view="home" type="button"><span class="nav-icon">⌂</span><span>Обзор</span></button>
-    <button data-view="assistant" type="button"><span class="nav-icon">✳</span><span>Диалог</span></button>
+  <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
+    <button class="active" data-view="assistant" type="button"><span class="nav-icon">✳</span><span>Диалог</span></button>
     <button data-view="image-studio" type="button"><span class="nav-icon">▧</span><span>Image Lab</span></button>
     <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
     <button data-view="tasks" type="button"><span class="nav-icon">☷</span><span>Задачи</span></button>
@@ -30,55 +27,14 @@
   </aside>
   <div class="workspace">
     <header class="topbar">
-      <a class="brand" href="#" data-view="home"><span class="brand-word">NEXUS<span class="brand-period">.</span></span><span class="brand-caption">PERSONAL INTELLIGENCE</span></a>
-      <div class="topbar-right"><div class="system-state"><i></i><span>СИСТЕМА АКТИВНА</span></div><div class="top-user"><span class="user-avatar">N</span><span id="helloName">пользователь</span><span class="user-chevron">⌄</span></div></div>
+      <a class="brand" href="#" aria-label="NEXUS"><span class="brand-word">NEXUS<span class="brand-period">.</span></span><span class="brand-caption">AI WORKSPACE</span></a>
+      <div class="topbar-right"><button id="workspaceMenu" class="workspace-menu-button" type="button" aria-controls="toolsDrawer" aria-expanded="false" aria-label="Открыть инструменты">☰</button></div>
     </header>
     <main>
-      <section class="view active" id="view-home">
-        <div class="home-meta"><span id="homeGreeting">A DIFFERENT KIND OF INTELLIGENCE</span><span>YOUR SPACE · 001</span></div>
-        <div class="home-hero">
-          <div class="home-heading">
-            <div class="eyebrow"><span class="eyebrow-line"></span> PERSONAL AI ENVIRONMENT</div>
-            <h1>Think<br><em>in</em> <span>another</span><br>dimension<span class="hero-period">.</span></h1>
-            <span id="homeName" hidden>друг</span>
-            <p>Одна среда. Несколько моделей.<br>Никаких лишних движений.</p>
-            <button class="hero-cta" data-go="assistant" type="button"><span>ОТКРЫТЬ ДИАЛОГ</span><b>↗</b></button>
-          </div>
-          <div class="orbit-stage" aria-label="NEXUS animated core">
-            <div class="orbit-label orbit-label-top">NEXUS CORE <span>01</span></div>
-            <div class="orbit orbit-a"></div><div class="orbit orbit-b"></div><div class="orbit orbit-c"></div>
-            <div class="core"><div class="core-inner">N</div></div>
-            <span class="orbit-point point-a"></span><span class="orbit-point point-b"></span>
-            <div class="orbit-label orbit-label-bottom"><i></i> SYSTEM READY</div>
-            <span class="crosshair cross-a">+</span><span class="crosshair cross-b">+</span>
-          </div>
-        </div>
-        <div class="command-line">
-          <div class="command-head"><span>01 / COMMAND LINE</span><span>ASK · CREATE · EXPLORE</span></div>
-          <button class="command-open" data-go="assistant" type="button"><span class="command-prompt">↳</span><span>Что будем создавать сегодня?</span><b>↑</b></button>
-          <div class="command-shortcuts">
-            <button data-go="assistant" type="button">✳ <span>Спросить AI</span></button>
-            <button data-go="image-studio" type="button">▧ <span>Создать изображение</span></button>
-            <button data-go="calendar" type="button">▦ <span>Запланировать</span></button>
-            <span class="command-model">MULTI-MODEL ACCESS <i></i></span>
-          </div>
-        </div>
-        <div class="workspace-tools">
-          <div class="section-line"><span>02 / WORKSPACE</span><span>TOOLS AT YOUR DISPOSAL</span></div>
-          <div class="tool-list">
-            <button data-go="assistant" type="button"><span class="tool-number">01</span><span class="tool-name">AI Conversation</span><span class="tool-desc">Gemini · Mistral · Groq · Vaaya · Coding Agent</span><b>↗</b></button>
-            <button data-go="image-studio" type="button"><span class="tool-number">02</span><span class="tool-name">Image Laboratory</span><span class="tool-desc">Идеи, превращённые в изображения</span><b>↗</b></button>
-            <button data-go="calendar" type="button"><span class="tool-number">03</span><span class="tool-name">Personal Calendar</span><span class="tool-desc">События и планы под контролем</span><b>↗</b></button>
-            <button type="button" onclick="window.location.href='/snake.html'"><span class="tool-number">04</span><span class="tool-name">Arcade Break</span><span class="tool-desc">Небольшая передышка</span><b>↗</b></button><button data-go="tasks" type="button"><span class="tool-number">05</span><span class="tool-name">Task Control</span><span class="tool-desc">Задачи и маленькие победы</span><b>↗</b></button><button data-go="notes" type="button"><span class="tool-number">06</span><span class="tool-name">Quick Notes</span><span class="tool-desc">Сохраняй идеи и мысли</span><b>↗</b></button>
-          </div>
-        </div>
-        <div class="home-footer"><span>BUILT FOR CURIOSITY.</span><span>NEXUS AI <b>—</b> POWERED BY AI</span></div>
-      </section>
-
-      <section class="view chat-view" id="view-assistant">
+      <section class="view chat-view active" id="view-assistant">
         <div class="chat-header">
-          <button id="chatBack" class="back-button" aria-label="Назад">‹</button>
-          <div class="chat-title"><span class="chat-title-kicker">NEXUS / CONVERSATION</span><b>AI Ассистент</b><small>Твой интеллектуальный интерфейс</small></div>
+          <button id="chatBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer" aria-expanded="false">☰</button>
+          <div class="chat-title"><span class="chat-title-kicker">NEXUS / WORKSPACE</span><b>AI Ассистент</b></div>
           <div class="chat-header-actions">
             <button id="modelPickerButton" class="model-picker-button" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-picker-dot"></span><span id="modelLabel">Gemini Flash</span><span class="model-picker-chevron">⌄</span></button>
             <button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button>
@@ -141,5 +97,5 @@
   </div>
 </div>
 <div id="toast" class="toast"></div>
-<script src="/app.js?v=black-signal-20261223"></script>
+<script src="/app.js?v=chat-first-20261224"></script>
 </body></html>
