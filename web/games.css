@@ -37,4 +37,43 @@
 .blocks-controls .game-control{min-width:0;padding:0}
 @media(max-width:480px){.games-view{padding:16px 12px 26px}.games-head{align-items:center}.games-count{font-size:8px}.game-tab{padding:8px;gap:8px}.game-tab-icon{width:30px;height:30px}.game-tab b{font-size:12px}.game-tab small{font-size:8px}.game-panel{padding:11px;border-radius:17px}.game-stat{min-width:58px;padding:6px 8px}.game-name{font-size:16px}.game-controls{gap:6px}.game-control{height:40px;min-width:40px}.blocks-controls{gap:5px}}
 @media(prefers-reduced-motion:reduce){.game-panel.active{animation:none}}
-\n@media(max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{width:auto;height:min(48dvh,500px);display:flex;justify-content:center}.game-panel[data-game-panel="blocks"] .game-canvas{width:auto;height:100%;max-width:100%}}\n@media(max-width:480px) and (max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{height:min(43dvh,390px)}.game-help{margin-top:8px}}\n
+
+@media(max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{width:auto;height:min(48dvh,500px);display:flex;justify-content:center}.game-panel[data-game-panel="blocks"] .game-canvas{width:auto;height:100%;max-width:100%}}
+@media(max-width:480px) and (max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{height:min(43dvh,390px)}.game-help{margin-top:8px}}
+
+/* Readability pass: larger type and touch targets */
+.games-kicker{font-size:11px}
+.games-head p{font-size:15px;line-height:1.45}
+.games-count{font-size:11px}
+.game-tab{min-height:66px}
+.game-tab b{font-size:16px}
+.game-tab small{font-size:12px}
+.game-name{font-size:21px}
+.game-stat{min-width:78px;padding:9px 11px}
+.game-stat small{font-size:10px}
+.game-stat b{font-size:19px}
+.game-overlay b{font-size:27px}
+.game-overlay p{font-size:14px;line-height:1.5}
+.game-primary{font-size:14px;padding:13px 24px}
+.game-control{font-size:21px;min-width:50px;height:48px}
+.game-control.wide{font-size:13px}
+.game-help{font-size:13px;line-height:1.6}
+@media(max-width:480px){
+ .games-kicker{font-size:10px}
+ .games-head h1{font-size:34px}
+ .games-head p{font-size:14px}
+ .games-count{font-size:10px}
+ .game-tab{min-height:62px;padding:9px 10px}
+ .game-tab b{font-size:15px}
+ .game-tab small{font-size:11px}
+ .game-name{font-size:18px}
+ .game-stat{min-width:64px;padding:7px 8px}
+ .game-stat small{font-size:9px}
+ .game-stat b{font-size:17px}
+ .game-overlay b{font-size:24px}
+ .game-overlay p{font-size:13px}
+ .game-primary{font-size:13px}
+ .game-control{font-size:20px;min-width:46px;height:46px}
+ .game-control.wide{font-size:12px}
+ .game-help{font-size:12px}
+}
