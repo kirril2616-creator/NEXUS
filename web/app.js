@@ -23,6 +23,7 @@ let codexHistory=read("codex_history");
 let activeProvider="gemini";
 let selectedImages=[];
 let webSearchEnabled=false;
+let autoSpeechEnabled=localStorage.getItem("nexus_auto_speech")==="true";
 let voiceSocket=null,voiceStarting=false,voiceStream=null,voiceAudioContext=null,voiceProcessor=null,voiceGain=null,voiceSources=new Set(),voiceNextPlayTime=0;
 let voiceTranscriptBuffer={user:"",assistant:""};
 const save=()=>{
@@ -39,6 +40,17 @@ function setWebSearch(enabled){
   toast(webSearchEnabled?"Поиск в интернете включён":"Поиск в интернете выключен");
 }
 $("webSearchButton").addEventListener("click",()=>setWebSearch(!webSearchEnabled));
+function setAutoSpeech(enabled){
+  autoSpeechEnabled=!!enabled;
+  localStorage.setItem("nexus_auto_speech",String(autoSpeechEnabled));
+  const button=$("autoSpeechButton");
+  button.classList.toggle("active",autoSpeechEnabled);
+  button.setAttribute("aria-pressed",String(autoSpeechEnabled));
+  button.setAttribute("aria-label",autoSpeechEnabled?"Выключить автоозвучку":"Включить автоозвучку");
+  button.title=autoSpeechEnabled?"Автоозвучка включена · нажми, чтобы выключить":"Автоозвучка выключена";
+  toast(autoSpeechEnabled?"Автоозвучка включена":"Автоозвучка выключена");
+}
+$("autoSpeechButton").addEventListener("click",()=>setAutoSpeech(!autoSpeechEnabled));
 function toast(message){
   const el=$("toast");
   el.textContent=message;
@@ -197,8 +209,7 @@ async function speakMessage(text,button){
           firstChunk=false;
           button.textContent="■ Остановить";
           await speechAudio.play();
-        }
-      }
+        }      }
       if(mediaSource.readyState==="open"&&!sourceBuffer.updating)mediaSource.endOfStream();
       if(firstChunk)throw Error("Сервис не вернул аудио");
     }else{
@@ -397,8 +408,7 @@ async function sendMessage(value,images=[],editMeta=null){
     if(activeProvider==="codex"&&data.changed_files){
       pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
       if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
-      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
-      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
+      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
     }
   }catch(error){
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
@@ -408,6 +418,11 @@ async function sendMessage(value,images=[],editMeta=null){
   pending.pending=false;pending.searching=false;input.disabled=false;send.disabled=false;
   if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;
   drawHistory();input.blur();
+  if(autoSpeechEnabled&&!pending.text.startsWith("Ошибка:")&&!pending.text.startsWith("Не удалось")){
+    const actions=$("chatMessages").lastElementChild?.querySelector(".message-actions");
+    const speakButton=actions?.querySelector('button[aria-label="Озвучить ответ"]');
+    if(speakButton)speakMessage(pending.text,speakButton);
+  }
 }
 $("chatForm").onsubmit=event=>{
   event.preventDefault();const input=$("chatInput"),value=input.value.trim(),images=selectedImages.slice();if(!value&&!images.length)return;
@@ -597,8 +612,7 @@ function pcmToBase64(floatSamples){
     const sample=Math.max(-1,Math.min(1,floatSamples[i]));
     pcm[i]=sample<0?sample*32768:sample*32767;
   }
-  const bytes=new Uint8Array(pcm.buffer);
-  let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
+  const bytes=new Uint8Array(pcm.buffer);  let binary="";for(let i=0;i<bytes.length;i+=0x8000)binary+=String.fromCharCode(...bytes.subarray(i,Math.min(i+0x8000,bytes.length)));
   return btoa(binary);
 }
 function playVoiceAudio(encoded,sampleRate=24000){
@@ -797,8 +811,7 @@ function setCalendarStatus(message,retry=false){
 }
 function renderCalendar(){
   const monthName=new Intl.DateTimeFormat("ru-RU",{month:"long",year:"numeric"}).format(calendarMonth);
-  $("calendarMonth").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);
-  const grid=$("calendarGrid");grid.replaceChildren();
+  $("calendarMonth").textContent=monthName.charAt(0).toUpperCase()+monthName.slice(1);  const grid=$("calendarGrid");grid.replaceChildren();
   const firstDay=(new Date(calendarMonth.getFullYear(),calendarMonth.getMonth(),1).getDay()+6)%7;
   const count=new Date(calendarMonth.getFullYear(),calendarMonth.getMonth()+1,0).getDate();
   const today=localDate(new Date()),selected=localDate(calendarSelected);
