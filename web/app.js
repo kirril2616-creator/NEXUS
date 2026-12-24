@@ -43,7 +43,17 @@ function toast(message){
   clearTimeout(window.nexusToastTimer);
   window.nexusToastTimer=setTimeout(()=>el.classList.remove("show"),2200);
 }
+function toggleTools(force){
+  const drawer=$("toolsDrawer");
+  if(!drawer)return;
+  const open=typeof force==="boolean"?force:drawer.hidden;
+  drawer.hidden=!open;
+  document.body.classList.toggle("tools-open",open);
+  $("workspaceMenu")?.setAttribute("aria-expanded",String(open));
+  $("chatBack")?.setAttribute("aria-expanded",String(open));
+}
 function go(view){
+  toggleTools(false);
   if(view!=="voice"&&voiceSocket)stopVoice();
   if(view!=="assistant"){ $("chatInput")?.blur(); closeModelPicker(); }
   document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
@@ -58,7 +68,8 @@ function go(view){
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
-$("chatBack").onclick=()=>toggleTools();\n$("workspaceMenu").onclick=()=>toggleTools();
+$("chatBack").onclick=()=>toggleTools();
+$("workspaceMenu").onclick=()=>toggleTools();
 
 function plural(n,one,few,many){
   const x=n%100, y=n%10;
