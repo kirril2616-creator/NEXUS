@@ -14,7 +14,7 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from datetime import datetime, timedelta
-from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, StreamingResponse, WebSocket, WebSocketDisconnect
 from google import genai
 from google.genai import types
 
@@ -203,24 +203,32 @@ def decode_images(images: list[ImageAttachment]) -> list[tuple[str, bytes]]:
 
 @app.post("/api/tts")
 async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)):
-    try:
-        import edge_tts
-        audio = bytearray()
-        communicate = edge_tts.Communicate(data.text.strip(), "ru-RU-DmitryNeural")
-        async for chunk in communicate.stream():
-            if chunk.get("type") == "audio":
-                audio.extend(chunk.get("data", b""))
-        if not audio:
-            raise RuntimeError("TTS provider returned empty audio")
-        return Response(
-            content=bytes(audio),
-            media_type="audio/mpeg",
-            headers={"Cache-Control": "no-store"},
-        )
-    except Exception as exc:
-        logger.exception("Text-to-speech generation failed for user %s", user["id"])
-        raise HTTPException(status_code=502, detail="Не удалось создать голосовую озвучку. Попробуй позже.") from exc
+    import re
+    import unicodedata
+    import edge_tts
 
+    # Strip emoji presentation, joiners and variation selectors before synthesis.
+    text = re.sub(r"[\\U0001F000-\\U0001FAFF\\u2600-\\u27BF\\uFE0E\\uFE0F\\u200D]", " ", data.text)
+    text = "".join(char for char in text if unicodedata.category(char) not in {"So", "Sk", "Cf"})
+    text = re.sub(r"\\s+", " ", text).strip()
+    if not text:
+        raise HTTPException(status_code=400, detail="В сообщении нет текста для озвучивания.")
+
+    async def audio_stream():
+        try:
+            communicate = edge_tts.Communicate(text, "ru-RU-DmitryNeural")
+            async for chunk in communicate.stream():
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    yield chunk["data"]
+        except Exception:
+            logger.exception("Text-to-speech streaming failed for user %s", user["id"])
+            raise
+
+    return StreamingResponse(
+        audio_stream(),
+        media_type="audio/mpeg",
+        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
+    )
 
 @app.get("/api/assistant/history")
 async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
