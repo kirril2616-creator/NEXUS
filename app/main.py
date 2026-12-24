@@ -1,5 +1,6 @@
 import asyncio
 import base64
+import json
 import binascii
 import hashlib
 import logging
@@ -214,73 +215,110 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
     if not text:
         raise HTTPException(status_code=400, detail="В сообщении нет текста для озвучивания.")
 
-    # Split by sentence and synthesize short groups concurrently. The first
-    # two groups are buffered before playback; remaining groups run ahead.
-    sentences = re.split(r"(?<=[.!?…])\s+", text)
-    segments = []
-    current = ""
-    for sentence in sentences:
-        for word in sentence.split():
-            if current and len(current) + len(word) + 1 > 260:
-                segments.append(current)
-                current = ""
-            current = (current + " " + word).strip()
-        if current and sentence.endswith((".", "!", "?", "…")):
-            segments.append(current)
-            current = ""
-    if current:
-        segments.append(current)
+    async def google_audio_stream():
+        url = "https://generativelanguage.googleapis.com/v1beta/models/gemini-3.8-flash-lite-tts:streamGenerateContent"
+        payload = {
+            "contents": [{
+                "role": "user",
+                "parts": [{
+                    "text": text,
+                    "speechMetadata": {
+                        "style": "A clear, calm, confident masculine Russian voice. Natural conversational delivery, crisp articulation, steady pace, subtle futuristic character. No exaggerated emotion."
+                    }
+                }]
+            }],
+            "generationConfig": {
+                "responseModalities": ["AUDIO"],
+                "speechConfig": {
+                    "voiceConfig": {"voice": "Puck"},
+                    "languageCode": "ru-RU"
+                },
+                "responseFormat": {"mimeType": "AUDIO_MP3", "sampleRate": 44100}
+            }
+        }
+        timeout = httpx.Timeout(90.0, connect=12.0)
+        async with httpx.AsyncClient(timeout=timeout) as client:
+            async with client.stream(
+                "POST",
+                url,
+                params={"alt": "sse"},
+                headers={"x-goog-api-key": settings.gemini_api_key, "Accept": "text/event-stream"},
+                json=payload,
+            ) as response:
+                if response.status_code >= 400:
+                    detail = (await response.aread()).decode("utf-8", "replace")
+                    raise RuntimeError(f"Google Gemini TTS HTTP {response.status_code}: {detail[:500]}")
+                async for line in response.aiter_lines():
+                    if not line.startswith("data:"):
+                        continue
+                    raw = line[5:].strip()
+                    if not raw or raw == "[DONE]":
+                        continue
+                    try:
+                        event = json.loads(raw)
+                    except json.JSONDecodeError:
+                        continue
+                    for candidate in event.get("candidates", []):
+                        for part in candidate.get("content", {}).get("parts", []):
+                            inline = part.get("inlineData") or part.get("inline_data") or {}
+                            encoded = inline.get("data")
+                            if encoded:
+                                audio = base64.b64decode(encoded)
+                                if audio:
+                                    yield audio
 
-    semaphore = asyncio.Semaphore(3)
+    if settings.gemini_api_key:
+        google_iterator = google_audio_stream().__aiter__()
+        try:
+            first_audio = await anext(google_iterator)
+            async def google_response_stream(first=first_audio, stream=google_iterator):
+                yield first
+                async for chunk in stream:
+                    yield chunk
+            logger.info("Gemini TTS started for user %s", user["id"])
+            return StreamingResponse(
+                google_response_stream(),
+                media_type="audio/mpeg",
+                headers={
+                    "Cache-Control": "no-store",
+                    "X-Accel-Buffering": "no",
+                    "X-Nexus-TTS-Provider": "google-gemini-3.8-flash-lite-tts",
+                },
+            )
+        except Exception as exc:
+            logger.warning("Google Gemini TTS unavailable for user %s; falling back to Edge TTS: %s", user["id"], str(exc)[:400])
 
-    async def synthesize_segment(segment):
-        async with semaphore:
-            last_error = None
-            for voice, rate in (("ru-RU-DmitryNeural", "+25%"), ("ru-RU-SvetlanaNeural", "+20%")):
-                try:
-                    audio = bytearray()
-                    async for chunk in edge_tts.Communicate(segment, voice, rate=rate).stream():
-                        if chunk.get("type") == "audio" and chunk.get("data"):
-                            audio.extend(chunk["data"])
-                    if audio:
-                        return bytes(audio)
-                    raise RuntimeError("Edge TTS returned an empty segment")
-                except Exception as exc:
-                    last_error = exc
-                    logger.warning(
-                        "TTS segment failed for user %s (voice=%s): %s",
-                        user["id"], voice, str(exc)[:180],
-                    )
-            raise RuntimeError(f"Text-to-speech segment failed: {last_error}")
-
-    tasks = [asyncio.create_task(synthesize_segment(segment)) for segment in segments]
-    initial_count = min(2, len(tasks))
+    # Keep the existing voice available as a fallback if Google TTS is not
+    # enabled for this API key, is unavailable, or returns no audio.
+    iterator = edge_tts.Communicate(text, "ru-RU-DmitryNeural", rate="+25%").stream().__aiter__()
     try:
-        initial_audio = await asyncio.gather(*tasks[:initial_count])
+        first_audio = None
+        async for chunk in iterator:
+            if chunk.get("type") == "audio" and chunk.get("data"):
+                first_audio = chunk["data"]
+                break
+        if first_audio is None:
+            raise RuntimeError("Edge TTS closed without returning audio")
+        async def edge_audio_stream(first=first_audio, stream=iterator):
+            yield first
+            async for chunk in stream:
+                if chunk.get("type") == "audio" and chunk.get("data"):
+                    yield chunk["data"]
+        return StreamingResponse(
+            edge_audio_stream(),
+            media_type="audio/mpeg",
+            headers={
+                "Cache-Control": "no-store",
+                "X-Accel-Buffering": "no",
+                "X-Nexus-TTS-Provider": "edge-fallback",
+            },
+        )
     except Exception as exc:
-        for task in tasks:
-            if not task.done():
-                task.cancel()
-        logger.error("Initial TTS generation failed for user %s: %s", user["id"], exc)
+        logger.exception("All TTS providers failed for user %s: %s", user["id"], exc)
         raise HTTPException(
             status_code=502,
             detail="Сервис озвучивания временно не отвечает. Попробуй ещё раз чуть позже.",
         )
-
-    async def audio_stream():
-        yield b"".join(initial_audio)
-        for task in tasks[initial_count:]:
-            try:
-                yield await task
-            except Exception:
-                logger.exception("TTS stream interrupted for user %s", user["id"])
-                break
-
-    return StreamingResponse(
-        audio_stream(),
-        media_type="audio/mpeg",
-        headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"},
-    )
 
 
 @app.get("/api/assistant/history")
