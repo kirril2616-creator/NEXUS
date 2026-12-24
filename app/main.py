@@ -142,7 +142,9 @@ async def lifespan(app: FastAPI):
         logger.warning("TELEGRAM_BOT_TOKEN is missing; Telegram bot is disabled")
     yield
     if bot:
-        await bot.delete_webhook()
+        # Do not delete the webhook during shutdown: Render may start the new
+        # instance before stopping the old one. The old instance must not
+        # remove the webhook that the new instance has just configured.
         await bot.session.close()
         bot = None
     await database.close()
