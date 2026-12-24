@@ -147,7 +147,7 @@ app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 @app.middleware("http")
 async def disable_static_asset_cache(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path in {"/", "/index.html", "/app.js", "/style.css"}:
+    if request.url.path in {"/", "/index.html", "/app.js", "/style.css", "/games.js"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
