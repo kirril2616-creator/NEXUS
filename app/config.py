@@ -17,6 +17,7 @@ class Settings(BaseSettings):
     codex_worker_url: str = Field(default="", validation_alias=AliasChoices("CODEX_WORKER_URL", "NEXUS_CODEX_WORKER_URL"))
     codex_worker_token: str = Field(default="", validation_alias=AliasChoices("NEXUS_CODEX_WORKER_TOKEN"))
     allowed_telegram_ids: str = ""
+    admin_telegram_id: int = 0
     dev_mode: bool = False
 
     @property
