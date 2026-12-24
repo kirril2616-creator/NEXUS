@@ -276,3 +276,83 @@ main{width:100%;max-width:none;margin:0 auto}
 @keyframes intro-progress{to{transform:scaleX(1)}}
 @media(max-width:420px){.nexus-enter{width:116px;height:116px}.nexus-entry-kicker{margin-bottom:30px}.nexus-intro-emblem{width:96px;height:96px}.nexus-intro-core{width:60px;height:60px}}
 @media(prefers-reduced-motion:reduce){.nexus-intro{display:none}}
+
+
+/* NEXUS INTRO / MONOCHROME VIGNETTE + SIGNAL INTERFERENCE */
+.nexus-intro:before{
+  z-index:0;
+  background:repeating-linear-gradient(0deg,#fff 0px,#fff 1px,transparent 1px,transparent 4px);
+  opacity:.026;
+  mix-blend-mode:screen;
+}
+.nexus-intro:after{
+  z-index:0;
+  background:
+    radial-gradient(ellipse at center,transparent 12%,#000 72%,#000 100%),
+    linear-gradient(115deg,transparent 0 48%,#ffffff07 49%,transparent 50% 100%);
+  box-shadow:inset 0 0 150px 48px #000, inset 0 0 280px 100px #000;
+}
+.nexus-glitch-overlay{
+  position:fixed;
+  z-index:1;
+  inset:0;
+  pointer-events:none;
+  opacity:0;
+  overflow:hidden;
+  background:
+    repeating-linear-gradient(0deg,transparent 0 3px,#ffffff12 3px 4px,transparent 4px 8px),
+    linear-gradient(90deg,transparent 0 12%,#ffffff0a 12.2% 12.5%,transparent 12.8% 61%,#ffffff0a 61.2% 61.5%,transparent 61.8%);
+  mix-blend-mode:screen;
+}
+.nexus-glitch-overlay:before,.nexus-glitch-overlay:after{
+  content:"";
+  position:absolute;
+  inset:0;
+  pointer-events:none;
+}
+.nexus-glitch-overlay:before{
+  background:repeating-linear-gradient(0deg,transparent 0 17%,#ffffff16 17.1% 17.35%,transparent 17.5% 31%,#ffffff0b 31.1% 31.25%,transparent 31.5% 100%);
+  transform:translateX(-3%);
+}
+.nexus-glitch-overlay:after{
+  background:linear-gradient(90deg,transparent 0 18%,#fff 18.1% 18.35%,transparent 18.5% 73%,#fff 73.1% 73.25%,transparent 73.5%);
+  opacity:.18;
+  clip-path:inset(38% 0 49% 0);
+}
+.nexus-intro.is-started .nexus-glitch-overlay{
+  animation:signal-interference 1.45s steps(1,end) both;
+}
+.nexus-intro.is-started .nexus-glitch-overlay:before{
+  animation:signal-slice .72s steps(2,end) 2;
+}
+.nexus-intro.is-started .nexus-glitch-overlay:after{
+  animation:signal-flash .48s steps(1,end) 2;
+}
+@keyframes signal-interference{
+  0%{opacity:0}
+  7%{opacity:.48}
+  12%{opacity:.08}
+  19%{opacity:.34}
+  25%{opacity:.04}
+  39%{opacity:.28}
+  44%{opacity:.08}
+  58%{opacity:.22}
+  66%{opacity:.03}
+  82%{opacity:.16}
+  100%{opacity:0}
+}
+@keyframes signal-slice{
+  0%{transform:translateX(-3%)}
+  25%{transform:translateX(2%)}
+  50%{transform:translateX(-1%)}
+  75%{transform:translateX(1.5%)}
+  100%{transform:translateX(0)}
+}
+@keyframes signal-flash{
+  0%,100%{opacity:0;clip-path:inset(38% 0 49% 0)}
+  30%{opacity:.25;clip-path:inset(23% 0 68% 0)}
+  60%{opacity:.12;clip-path:inset(66% 0 22% 0)}
+}
+@media(prefers-reduced-motion:reduce){
+  .nexus-glitch-overlay{display:none}
+}
