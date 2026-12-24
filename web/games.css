@@ -1,0 +1,39 @@
+/* NEXUS ARCADE — monochrome Mini App surface */
+.games-view{padding:clamp(16px,4vw,34px);min-height:calc(100dvh - 100px);max-width:900px;margin:0 auto}
+.games-head{display:flex;align-items:end;justify-content:space-between;gap:16px;margin:4px 0 20px}
+.games-kicker{font:9px "DM Sans",sans-serif;letter-spacing:.18em;color:#777}
+.games-head h1{font:600 clamp(30px,6vw,46px)/1 "Space Grotesk",sans-serif;letter-spacing:-.06em;margin:8px 0 0}
+.games-head p{margin:8px 0 0;color:#858585;font-size:12px}
+.games-count{font:9px "DM Sans",sans-serif;letter-spacing:.12em;color:#888;border:1px solid #ffffff20;border-radius:99px;padding:8px 11px}
+.game-tabs{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:16px}
+.game-tab{min-height:56px;display:flex;align-items:center;gap:12px;padding:10px 14px;border:1px solid #ffffff1c;border-radius:15px;background:#0b0b0b;color:#aaa;text-align:left;cursor:pointer}
+.game-tab.active{background:#f1f1f1;color:#050505;border-color:#f1f1f1}
+.game-tab-icon{width:34px;height:34px;border:1px solid currentColor;border-radius:11px;display:grid;place-items:center;font-size:18px}
+.game-tab span:last-child{display:flex;flex-direction:column;gap:3px}
+.game-tab b{font:600 13px "Space Grotesk",sans-serif}
+.game-tab small{font:9px "DM Sans",sans-serif;opacity:.65}
+.game-panel{display:none;border:1px solid #ffffff1b;border-radius:20px;background:linear-gradient(145deg,#101010,#070707);padding:clamp(12px,3vw,22px);overflow:hidden}
+.game-panel.active{display:block;animation:game-enter .22s ease both}
+@keyframes game-enter{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:translateY(0)}}
+.game-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px}
+.game-name{font:600 18px "Space Grotesk",sans-serif}
+.game-meta{display:flex;gap:8px}
+.game-stat{min-width:70px;border:1px solid #ffffff19;border-radius:12px;padding:7px 10px;text-align:center;background:#ffffff05}
+.game-stat small{display:block;font:8px "DM Sans",sans-serif;letter-spacing:.1em;color:#777}
+.game-stat b{display:block;font:600 16px "Space Grotesk",sans-serif;margin-top:2px}
+.game-stage{position:relative;width:min(100%,440px);margin:0 auto}
+.game-canvas{display:block;width:100%;height:auto;aspect-ratio:1;border:1px solid #ffffff24;border-radius:14px;background:#080808;touch-action:none}
+.game-overlay{position:absolute;inset:1px;border-radius:13px;background:#050505bd;backdrop-filter:blur(7px);display:flex;align-items:center;justify-content:center;flex-direction:column;text-align:center;padding:20px}
+.game-overlay[hidden]{display:none}
+.game-overlay b{font:600 23px "Space Grotesk",sans-serif}
+.game-overlay p{font-size:11px;color:#aaa;margin:8px 0 16px}
+.game-primary{border:0;border-radius:999px;background:#f2f2f2;color:#050505;padding:11px 20px;font:600 11px "DM Sans",sans-serif;cursor:pointer}
+.game-controls{width:min(100%,440px);margin:14px auto 0;display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap}
+.game-control{min-width:44px;height:42px;padding:0 13px;border:1px solid #ffffff20;border-radius:12px;background:#ffffff08;color:#eee;font-size:17px;touch-action:manipulation;cursor:pointer}
+.game-control:active,.game-control.active{background:#eee;color:#000}
+.game-control.wide{font:10px "DM Sans",sans-serif;letter-spacing:.04em}
+.game-help{text-align:center;color:#666;font-size:10px;line-height:1.5;margin:12px 0 0}
+.blocks-controls{display:grid;grid-template-columns:repeat(5,1fr);gap:7px;width:min(100%,440px);margin:14px auto 0}
+.blocks-controls .game-control{min-width:0;padding:0}
+@media(max-width:480px){.games-view{padding:16px 12px 26px}.games-head{align-items:center}.games-count{font-size:8px}.game-tab{padding:8px;gap:8px}.game-tab-icon{width:30px;height:30px}.game-tab b{font-size:12px}.game-tab small{font-size:8px}.game-panel{padding:11px;border-radius:17px}.game-stat{min-width:58px;padding:6px 8px}.game-name{font-size:16px}.game-controls{gap:6px}.game-control{height:40px;min-width:40px}.blocks-controls{gap:5px}}
+@media(prefers-reduced-motion:reduce){.game-panel.active{animation:none}}
