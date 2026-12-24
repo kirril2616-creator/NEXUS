@@ -4,6 +4,7 @@ from fastapi import Header, HTTPException
 from .config import get_settings
 from . import database
 
+
 def validate_telegram_init_data(init_data: str) -> dict:
     settings = get_settings()
     if settings.dev_mode:
@@ -25,15 +26,26 @@ def validate_telegram_init_data(init_data: str) -> dict:
         raise HTTPException(status_code=401, detail="Invalid Telegram user")
     return {"user": user}
 
+
 async def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
+    settings = get_settings()
     payload = validate_telegram_init_data(x_telegram_init_data)
     user = payload.get("user") or {}
     user_id = int(user.get("id", 0))
-    allowed = get_settings().allowed_ids
-    if allowed and user_id not in allowed:
-        raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
     if not user_id:
         raise HTTPException(status_code=401, detail="Telegram user ID missing")
-    if not await database.claim_access_slot(user_id):
-        raise HTTPException(status_code=403, detail="NEXUS is currently limited to two Telegram accounts")
+
+    is_admin = bool(settings.admin_telegram_id and user_id == settings.admin_telegram_id)
+    if not is_admin:
+        if settings.allowed_ids and user_id not in settings.allowed_ids:
+            raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
+        if database.ready():
+            state = await database.get_maintenance_state()
+            if state.get("enabled"):
+                raise HTTPException(
+                    status_code=503,
+                    detail=state.get("message") or "NEXUS находится на техническом обслуживании. Попробуйте позднее.",
+                )
+        if not await database.claim_access_slot(user_id):
+            raise HTTPException(status_code=403, detail="NEXUS is currently limited to two Telegram accounts")
     return {"id": user_id, "username": user.get("username")}

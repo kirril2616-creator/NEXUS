@@ -5,6 +5,8 @@ import binascii
 import hashlib
 import logging
 import os
+import time
+import resource
 import httpx
 from contextlib import asynccontextmanager
 
@@ -29,13 +31,39 @@ logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
 
 settings = get_settings()
+PROCESS_STARTED_AT = time.monotonic()
+_LAST_CPU_SAMPLE = {"wall": time.monotonic(), "cpu": time.process_time()}
 dp = Dispatcher()
 bot: Bot | None = None
 chat_history: dict[object, list[dict[str, str]]] = {}
 
+async def is_maintenance_active() -> bool:
+    if not database.ready():
+        return False
+    try:
+        return bool((await database.get_maintenance_state()).get("enabled"))
+    except Exception:
+        logger.exception("Could not read maintenance state")
+        return False
+
+
+async def maintenance_reply(message: Message) -> bool:
+    if not message.from_user:
+        return False
+    if settings.admin_telegram_id and message.from_user.id == settings.admin_telegram_id:
+        return False
+    if not await is_maintenance_active():
+        return False
+    state = await database.get_maintenance_state()
+    await message.answer(state.get("message") or "🔧 NEXUS находится на техническом обслуживании. Попробуйте позднее.")
+    return True
+
+
 async def allowed(message: Message) -> bool:
     if not message.from_user:
         return False
+    if settings.admin_telegram_id and message.from_user.id == settings.admin_telegram_id:
+        return True
     if settings.allowed_ids and message.from_user.id not in settings.allowed_ids:
         return False
     try:
@@ -51,6 +79,8 @@ async def send_long_message(message: Message, text: str) -> None:
 @dp.message(CommandStart())
 async def start_handler(message: Message):
     logger.info("Telegram /start command received")
+    if await maintenance_reply(message):
+        return
     if not await allowed(message):
         await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
@@ -73,6 +103,8 @@ async def start_handler(message: Message):
 
 @dp.message(Command("reset"))
 async def reset_handler(message: Message):
+    if await maintenance_reply(message):
+        return
     if not await allowed(message):
         await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
@@ -82,6 +114,8 @@ async def reset_handler(message: Message):
 
 @dp.message(F.text)
 async def chat_handler(message: Message):
+    if await maintenance_reply(message):
+        return
     if not await allowed(message):
         await message.answer("Доступ закрыт: NEXUS сейчас доступен только двум Telegram-аккаунтам.")
         return
@@ -154,11 +188,24 @@ app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 @app.middleware("http")
 async def disable_static_asset_cache(request: Request, call_next):
     response = await call_next(request)
-    if request.url.path in {"/", "/index.html", "/app.js", "/style.css", "/games.js"}:
+    if request.url.path in {"/", "/index.html", "/app.js", "/style.css", "/games.js", "/admin.html", "/admin.js"}:
         response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
         response.headers["Pragma"] = "no-cache"
         response.headers["Expires"] = "0"
+    if response.status_code >= 500 and request.url.path.startswith("/api/") and database.ready():
+        try:
+            await database.add_admin_event(
+                "error", "API",
+                f"{request.method} {request.url.path} returned HTTP {response.status_code}",
+            )
+        except Exception:
+            logger.exception("Could not record API error in admin event log")
     return response
+
+class AdminMaintenanceUpdate(BaseModel):
+    enabled: bool
+    message: str = Field(default="🔧 NEXUS находится на техническом обслуживании. Попробуйте позднее.", max_length=500)
+
 
 class ImageAttachment(BaseModel):
     mime_type: str
@@ -392,6 +439,8 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
     images = decode_images(data.images)
+    if database.ready():
+        await database.add_admin_event("activity", "AI-чат", f"Запрос к модели {data.provider}", user["id"])
     stored_message = data.message.strip() or "Проанализируй прикреплённое изображение."
     if images:
         stored_message += f" [Прикреплено изображений: {len(images)}]"
@@ -791,8 +840,11 @@ async def voice_websocket(websocket: WebSocket):
         user_id = int(user.get("id", 0))
         if not user_id:
             raise HTTPException(status_code=401, detail="Telegram user ID missing")
-        if settings.allowed_ids and user_id not in settings.allowed_ids:
+        is_admin = bool(settings.admin_telegram_id and user_id == settings.admin_telegram_id)
+        if not is_admin and settings.allowed_ids and user_id not in settings.allowed_ids:
             raise HTTPException(status_code=403, detail="This Telegram account is not allowed")
+        if not is_admin and database.ready() and (await database.get_maintenance_state()).get("enabled"):
+            raise HTTPException(status_code=503, detail="NEXUS находится на техническом обслуживании. Попробуйте позднее.")
     except Exception as exc:
         message = exc.detail if isinstance(exc, HTTPException) else "Voice authentication failed"
         try:
@@ -904,6 +956,102 @@ async def require_admin(user: dict = Depends(current_user)) -> dict:
     if not admin_id or user["id"] != admin_id:
         raise HTTPException(status_code=403, detail="Admin access only")
     return user
+
+
+@app.get("/api/admin/overview")
+async def admin_overview(admin: dict = Depends(require_admin)):
+    global _LAST_CPU_SAMPLE
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    stats = await database.get_admin_overview()
+    now_wall = time.monotonic()
+    now_cpu = time.process_time()
+    elapsed = max(0.001, now_wall - _LAST_CPU_SAMPLE["wall"])
+    cpu_percent = max(0.0, (now_cpu - _LAST_CPU_SAMPLE["cpu"]) / elapsed * 100)
+    _LAST_CPU_SAMPLE = {"wall": now_wall, "cpu": now_cpu}
+    memory_mb = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+    maintenance = await database.get_maintenance_state()
+    return {
+        **stats,
+        "uptime_seconds": int(now_wall - PROCESS_STARTED_AT),
+        "memory_mb": round(memory_mb, 1),
+        "cpu_percent": round(cpu_percent, 1),
+        "maintenance": maintenance,
+    }
+
+
+@app.get("/api/admin/providers")
+async def admin_providers(admin: dict = Depends(require_admin)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    analytics = await database.get_provider_analytics()
+    counts = {item["provider"]: item for item in analytics}
+    return {"providers": [
+        {"id": "gemini", "configured": bool(settings.gemini_api_key), **counts.get("gemini", {})},
+        {"id": "mistral", "configured": bool(settings.mistral_api_key), **counts.get("mistral", {})},
+        {"id": "groq", "configured": bool(settings.groq_api_key), **counts.get("groq", {})},
+        {"id": "vaaya", "configured": bool(settings.vaaya_api_key), **counts.get("vaaya", {})},
+    ]}
+
+
+@app.post("/api/admin/providers/check")
+async def admin_check_providers(admin: dict = Depends(require_admin)):
+    checks = []
+    timeout = httpx.Timeout(8.0, connect=4.0)
+    async with httpx.AsyncClient(timeout=timeout) as client:
+        targets = [
+            ("gemini", settings.gemini_api_key, "https://generativelanguage.googleapis.com/v1beta/models", {"x-goog-api-key": settings.gemini_api_key}),
+            ("mistral", settings.mistral_api_key, "https://api.mistral.ai/v1/models", {"Authorization": f"Bearer {settings.mistral_api_key}"}),
+            ("groq", settings.groq_api_key, "https://api.groq.com/openai/v1/models", {"Authorization": f"Bearer {settings.groq_api_key}"}),
+        ]
+        for provider, key, url, headers in targets:
+            if not key:
+                checks.append({"provider": provider, "status": "not_configured", "latency_ms": None})
+                continue
+            started = time.monotonic()
+            try:
+                response = await client.get(url, headers=headers)
+                latency = round((time.monotonic() - started) * 1000)
+                checks.append({
+                    "provider": provider,
+                    "status": "online" if response.status_code < 400 else "error",
+                    "http_status": response.status_code,
+                    "latency_ms": latency,
+                })
+            except httpx.TimeoutException:
+                checks.append({"provider": provider, "status": "timeout", "latency_ms": round((time.monotonic() - started) * 1000)})
+            except httpx.HTTPError:
+                checks.append({"provider": provider, "status": "error", "latency_ms": round((time.monotonic() - started) * 1000)})
+    checks.append({
+        "provider": "vaaya",
+        "status": "configured" if settings.vaaya_api_key else "not_configured",
+        "latency_ms": None,
+        "note": "Автоматическая проверка endpoint для Vaaya пока не настроена",
+    })
+    if database.ready():
+        await database.add_admin_event("info", "Проверка ИИ", "Выполнена проверка доступности AI-провайдеров", admin["id"])
+    return {"checks": checks}
+
+
+@app.get("/api/admin/maintenance")
+async def admin_get_maintenance(admin: dict = Depends(require_admin)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    return await database.get_maintenance_state()
+
+
+@app.post("/api/admin/maintenance")
+async def admin_set_maintenance(data: AdminMaintenanceUpdate, admin: dict = Depends(require_admin)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    return await database.set_maintenance_state(data.enabled, admin["id"], data.message)
+
+
+@app.get("/api/admin/events")
+async def admin_events(limit: int = 100, admin: dict = Depends(require_admin)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    return {"events": await database.list_admin_events(limit)}
 
 
 @app.get("/api/admin/users")

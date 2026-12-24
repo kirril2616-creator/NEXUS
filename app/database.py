@@ -73,6 +73,32 @@ async def connect(database_url: str) -> None:
             LIMIT 2
             ON CONFLICT (telegram_user_id) DO NOTHING
         """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_admin_settings (
+                setting_key TEXT PRIMARY KEY,
+                setting_value JSONB NOT NULL,
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            INSERT INTO nexus_admin_settings (setting_key, setting_value)
+            VALUES ('maintenance', '{"enabled": false, "message": "🔧 NEXUS находится на техническом обслуживании. Попробуйте позднее."}'::jsonb)
+            ON CONFLICT (setting_key) DO NOTHING
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_admin_events (
+                id BIGSERIAL PRIMARY KEY,
+                level TEXT NOT NULL DEFAULT 'info',
+                category TEXT NOT NULL,
+                message TEXT NOT NULL,
+                telegram_user_id BIGINT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_nexus_admin_events_created
+            ON nexus_admin_events (created_at DESC)
+        """)
 
 async def close() -> None:
     global _pool
@@ -306,3 +332,101 @@ async def get_admin_history(user_id: int, provider: str = "gemini", limit: int =
         "text": row["content"],
         "created_at": row["created_at"].isoformat(),
     } for row in reversed(rows)]
+
+
+async def get_maintenance_state() -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    value = await _pool.fetchval(
+        "SELECT setting_value FROM nexus_admin_settings WHERE setting_key = 'maintenance'"
+    )
+    if isinstance(value, str):
+        import json
+        value = json.loads(value)
+    return value or {"enabled": False, "message": "🔧 NEXUS находится на техническом обслуживании. Попробуйте позднее."}
+
+
+async def set_maintenance_state(enabled: bool, actor_id: int, message: str = "") -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    import json
+    state = {
+        "enabled": bool(enabled),
+        "message": (message.strip() or "🔧 NEXUS находится на техническом обслуживании. Попробуйте позднее.")[:500],
+        "changed_by": int(actor_id),
+    }
+    await _pool.execute("""
+        INSERT INTO nexus_admin_settings (setting_key, setting_value, updated_at)
+        VALUES ('maintenance', $1::jsonb, NOW())
+        ON CONFLICT (setting_key) DO UPDATE
+        SET setting_value = EXCLUDED.setting_value, updated_at = NOW()
+    """, json.dumps(state, ensure_ascii=False))
+    await add_admin_event(
+        "warning" if enabled else "info",
+        "Техобслуживание",
+        "Режим обслуживания включён" if enabled else "Режим обслуживания завершён",
+        actor_id,
+    )
+    return state
+
+
+async def add_admin_event(level: str, category: str, message: str, user_id: int | None = None) -> None:
+    if _pool is None:
+        return
+    await _pool.execute("""
+        INSERT INTO nexus_admin_events (level, category, message, telegram_user_id)
+        VALUES ($1, $2, $3, $4)
+    """, level[:20], category[:80], message[:500], user_id)
+
+
+async def list_admin_events(limit: int = 100) -> list[dict]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT id, level, category, message, telegram_user_id, created_at
+        FROM nexus_admin_events
+        ORDER BY id DESC
+        LIMIT $1
+    """, max(1, min(limit, 200)))
+    return [{
+        "id": row["id"],
+        "level": row["level"],
+        "category": row["category"],
+        "message": row["message"],
+        "telegram_user_id": row["telegram_user_id"],
+        "created_at": row["created_at"].isoformat(),
+    } for row in rows]
+
+
+async def get_admin_overview() -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        SELECT
+            (SELECT COUNT(*) FROM nexus_access_users)::int AS users_total,
+            (SELECT COUNT(*) FROM nexus_chat_messages)::int AS messages_total,
+            (SELECT COUNT(*) FROM nexus_chat_messages WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS messages_24h,
+            (SELECT COUNT(DISTINCT telegram_user_id) FROM nexus_chat_messages WHERE created_at >= NOW() - INTERVAL '24 hours')::int AS active_users_24h,
+            (SELECT COUNT(*) FROM nexus_calendar_events)::int AS calendar_events_total
+    """)
+    return dict(row)
+
+
+async def get_provider_analytics() -> list[dict]:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    rows = await _pool.fetch("""
+        SELECT provider,
+               COUNT(*)::int AS messages,
+               COUNT(DISTINCT telegram_user_id)::int AS users,
+               MAX(created_at) AS last_activity
+        FROM nexus_chat_messages
+        GROUP BY provider
+        ORDER BY messages DESC
+    """)
+    return [{
+        "provider": row["provider"],
+        "messages": row["messages"],
+        "users": row["users"],
+        "last_activity": row["last_activity"].isoformat() if row["last_activity"] else None,
+    } for row in rows]
