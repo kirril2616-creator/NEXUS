@@ -442,7 +442,7 @@ $("clearChat").onclick=async()=>{
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
     if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
+    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
