@@ -278,88 +278,72 @@ main{width:100%;max-width:none;margin:0 auto}
 @media(prefers-reduced-motion:reduce){.nexus-intro{display:none}}
 
 
-/* NEXUS INTRO / PURE BLACK GLITCH */
+/* NEXUS INTRO / FULL-LENGTH BLACK GLITCH */
 .nexus-intro:before{
-  z-index:0;
-  animation:none!important;
+  z-index:0;animation:none!important;
   background:repeating-linear-gradient(0deg,#fff 0 1px,transparent 1px 5px);
-  opacity:.012;
-  mix-blend-mode:soft-light;
+  opacity:.012;mix-blend-mode:soft-light;
 }
 .nexus-intro:after{
-  z-index:0;
-  animation:none!important;
+  z-index:0;animation:none!important;
   background:radial-gradient(ellipse at center,transparent 8%,#000 62%,#000 100%);
   box-shadow:inset 0 0 170px 55px #000,inset 0 0 320px 120px #000;
 }
 .nexus-glitch-overlay{
-  position:fixed;
-  z-index:3;
-  inset:0;
-  pointer-events:none;
-  opacity:0;
-  overflow:hidden;
+  position:fixed;z-index:3;inset:0;pointer-events:none;opacity:0;overflow:hidden;
   background:
     linear-gradient(180deg,transparent 0 11%,#000 11.2% 13.8%,transparent 14% 37%,#000 37.2% 39%,transparent 39.2% 71%,#000 71.2% 73.8%,transparent 74%),
     repeating-linear-gradient(0deg,transparent 0 6px,#000 6px 8px,transparent 8px 13px);
-  mix-blend-mode:normal;
 }
-.nexus-glitch-overlay:before,.nexus-glitch-overlay:after{
-  content:"";
-  position:absolute;
-  inset:0;
-  pointer-events:none;
-}
+.nexus-glitch-overlay:before,.nexus-glitch-overlay:after{content:"";position:absolute;inset:0;pointer-events:none}
 .nexus-glitch-overlay:before{
   background:
     linear-gradient(90deg,transparent 0 8%,#000 8% 31%,transparent 31% 64%,#000 64% 91%,transparent 91%),
     linear-gradient(180deg,transparent 0 24%,#000 24% 29%,transparent 29% 52%,#000 52% 57%,transparent 57% 84%,#000 84% 87%,transparent 87%);
-  clip-path:inset(0 0 0 0);
   transform:translateX(-4%);
 }
 .nexus-glitch-overlay:after{
   background:linear-gradient(180deg,transparent 0 18%,#000 18% 21%,transparent 21% 44%,#000 44% 48%,transparent 48% 63%,#000 63% 66%,transparent 66% 100%);
-  clip-path:inset(0 0 0 0);
   transform:translateX(3%);
 }
-.nexus-intro.is-started .nexus-glitch-overlay{
-  animation:black-signal-cut 1.35s steps(1,end) both;
-}
-.nexus-intro.is-started .nexus-glitch-overlay:before{
-  animation:black-signal-slice .62s steps(1,end) 2;
-}
-.nexus-intro.is-started .nexus-glitch-overlay:after{
-  animation:black-signal-slice-reverse .48s steps(1,end) 2;
+.nexus-intro.is-started .nexus-glitch-overlay{animation:black-signal-cut 6s steps(1,end) both}
+.nexus-intro.is-started .nexus-glitch-overlay:before{animation:black-signal-slice 6s steps(1,end) both}
+.nexus-intro.is-started .nexus-glitch-overlay:after{animation:black-signal-slice-reverse 6s steps(1,end) both}
+.nexus-intro.is-started .nexus-intro-sequence{
+  animation:sequence-arrive .9s cubic-bezier(.2,.75,.25,1) forwards,black-image-distort 6s steps(1,end) .15s both;
 }
 @keyframes black-signal-cut{
   0%,100%{opacity:0}
-  5%{opacity:.92}
-  9%{opacity:.18}
-  17%{opacity:.78}
-  22%{opacity:.08}
-  34%{opacity:.95}
-  39%{opacity:.12}
-  51%{opacity:.68}
-  57%{opacity:.04}
-  69%{opacity:.88}
-  74%{opacity:.14}
-  86%{opacity:.55}
+  3%{opacity:.72}7%{opacity:.12}12%{opacity:.88}16%{opacity:.2}
+  21%{opacity:.94}25%{opacity:.08}30%{opacity:.66}34%{opacity:.16}
+  39%{opacity:.9}43%{opacity:.1}48%{opacity:.76}52%{opacity:.18}
+  57%{opacity:.96}61%{opacity:.12}66%{opacity:.72}70%{opacity:.08}
+  75%{opacity:.9}79%{opacity:.16}84%{opacity:.78}88%{opacity:.1}
+  93%{opacity:.86}97%{opacity:.14}
 }
 @keyframes black-signal-slice{
-  0%{transform:translateX(-4%)}
-  20%{transform:translateX(3%)}
-  40%{transform:translateX(-2%)}
-  60%{transform:translateX(5%)}
-  80%{transform:translateX(-1%)}
-  100%{transform:translateX(0)}
+  0%,100%{transform:translateX(-4%)}
+  12%{transform:translateX(3%)}23%{transform:translateX(-2%)}
+  37%{transform:translateX(5%)}49%{transform:translateX(-1%)}
+  63%{transform:translateX(4%)}76%{transform:translateX(-3%)}
+  89%{transform:translateX(2%)}
 }
 @keyframes black-signal-slice-reverse{
-  0%{transform:translateX(3%)}
-  25%{transform:translateX(-5%)}
-  50%{transform:translateX(2%)}
-  75%{transform:translateX(-3%)}
-  100%{transform:translateX(0)}
+  0%,100%{transform:translateX(3%)}
+  15%{transform:translateX(-5%)}28%{transform:translateX(2%)}
+  42%{transform:translateX(-3%)}55%{transform:translateX(4%)}
+  69%{transform:translateX(-2%)}82%{transform:translateX(5%)}
 }
-@media(prefers-reduced-motion:reduce){
-  .nexus-glitch-overlay{display:none}
+@keyframes black-image-distort{
+  0%,100%{transform:translateX(0) skewX(0) scaleX(1);filter:blur(0) contrast(1);clip-path:inset(0)}
+  8%{transform:translateX(-2px) skewX(-1deg) scaleX(1.015);filter:blur(.35px) contrast(1.18);clip-path:inset(2% 0 0 0)}
+  9%{transform:translateX(1px) skewX(.5deg) scaleX(.995);filter:blur(0) contrast(1.05);clip-path:inset(0 0 1% 0)}
+  24%{transform:translateX(2px) skewX(1deg) scaleX(1.02);filter:blur(.5px) contrast(1.2);clip-path:inset(0 0 3% 0)}
+  25%{transform:translateX(0) skewX(0) scaleX(1);filter:none;clip-path:inset(0)}
+  43%{transform:translateX(-3px) skewX(-1.2deg) scaleX(.985);filter:blur(.4px) contrast(1.22);clip-path:inset(1% 0 2% 0)}
+  44%{transform:translateX(0) skewX(0) scaleX(1);filter:none;clip-path:inset(0)}
+  67%{transform:translateX(2px) skewX(.8deg) scaleX(1.018);filter:blur(.35px) contrast(1.16);clip-path:inset(0 0 2% 0)}
+  68%{transform:translateX(0) skewX(0) scaleX(1);filter:none;clip-path:inset(0)}
+  91%{transform:translateX(-1px) skewX(-.6deg) scaleX(1.01);filter:blur(.3px) contrast(1.14);clip-path:inset(1% 0 0 0)}
 }
+@media(prefers-reduced-motion:reduce){.nexus-glitch-overlay{display:none}}
