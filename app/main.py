@@ -14,7 +14,8 @@ from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from datetime import datetime, timedelta
-from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, StreamingResponse, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Header, HTTPException, Request, Depends, Response, WebSocket, WebSocketDisconnect
+from starlette.responses import StreamingResponse
 from google import genai
 from google.genai import types
 
