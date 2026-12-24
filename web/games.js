@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const panels=[...document.querySelectorAll("[data-game-panel]")];
 const tabs=[...document.querySelectorAll("[data-game]")];
 let active="snake";
-function selectGame(name){active=name;tabs.forEach(b=>b.classList.toggle("active",b.dataset.game===name));panels.forEach(p=>p.classList.toggle("active",p.dataset.gamePanel===name));if(name==="snake")snakeDraw();else blocksDraw();if(name==="blocks"&&blocksState==="playing")blocksStartLoop();else if(name==="snake"&&snakeState==="playing")snakeStartLoop();}
+function selectGame(name){clearInterval(snakeLoop);clearInterval(blockLoop);active=name;tabs.forEach(b=>b.classList.toggle("active",b.dataset.game===name));panels.forEach(p=>p.classList.toggle("active",p.dataset.gamePanel===name));if(name==="snake")snakeDraw();else blocksDraw();if(name==="blocks"&&blocksState==="playing")blocksStartLoop();else if(name==="snake"&&snakeState==="playing")snakeStartLoop();}
 tabs.forEach(b=>b.addEventListener("click",()=>selectGame(b.dataset.game)));
 const getBest=k=>Number(localStorage.getItem("nexus_arcade_"+k)||0);
 const setBest=(k,v)=>{if(v>getBest(k))localStorage.setItem("nexus_arcade_"+k,String(v));};
@@ -14,7 +14,7 @@ const sc=$("snakeCanvas"),sx=sc.getContext("2d"),N=20,C=400;let snake=[],food={x
 function snakeBest(){ $("snakeBest").textContent=getBest("snake");}
 function snakeReset(){snake=[{x:7,y:10},{x:6,y:10},{x:5,y:10}];sd={x:1,y:0};next={x:1,y:0};snakeScore=0;snakeState="playing";$("snakeScore").textContent="0";snakeBest();hide("snakeOverlay");snakePlaceFood();snakeDraw();snakeStartLoop();}
 function snakePlaceFood(){do{food={x:Math.floor(Math.random()*N),y:Math.floor(Math.random()*N)}}while(snake.some(p=>p.x===food.x&&p.y===food.y));}
-function snakeDir(x,y){if(snakeState!=="playing"||(x===-sd.x&&y===-sd.y))return;next={x,y};}
+function snakeDir(x,y){if(snakeState!=="playing"||(x===-sd.x&&y===-sd.y)||(x===-next.x&&y===-next.y))return;next={x,y};}
 function snakeTick(){sd=next;const h={x:snake[0].x+sd.x,y:snake[0].y+sd.y};if(h.x<0||h.y<0||h.x>=N||h.y>=N||snake.slice(0,-1).some(p=>p.x===h.x&&p.y===h.y)){snakeState="over";clearInterval(snakeLoop);setBest("snake",snakeScore);snakeBest();overlay("snakeOverlay","Раунд завершён","Счёт: "+snakeScore+" · Рекорд: "+getBest("snake"),"Ещё раунд",snakeReset);return;}snake.unshift(h);if(h.x===food.x&&h.y===food.y){snakeScore+=10;$("snakeScore").textContent=snakeScore;snakePlaceFood();}else snake.pop();snakeDraw();}
 function snakeDraw(){if(!sx)return;sx.fillStyle="#090909";sx.fillRect(0,0,C,C);sx.strokeStyle="#ffffff0b";sx.lineWidth=1;for(let i=0;i<=N;i++){sx.beginPath();sx.moveTo(i*20,0);sx.lineTo(i*20,C);sx.stroke();sx.beginPath();sx.moveTo(0,i*20);sx.lineTo(C,i*20);sx.stroke();}sx.fillStyle="#fff";sx.shadowColor="#fff";sx.shadowBlur=13;sx.beginPath();sx.arc(food.x*20+10,food.y*20+10,6,0,Math.PI*2);sx.fill();sx.shadowBlur=0;snake.forEach((p,i)=>{sx.fillStyle=i?"#777":"#fff";sx.beginPath();sx.roundRect(p.x*20+2,p.y*20+2,16,16,4);sx.fill();});}
 function snakeStartLoop(){clearInterval(snakeLoop);if(snakeState==="playing"&&active==="snake")snakeLoop=setInterval(snakeTick,115);}
