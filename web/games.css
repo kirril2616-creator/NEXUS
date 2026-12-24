@@ -37,3 +37,4 @@
 .blocks-controls .game-control{min-width:0;padding:0}
 @media(max-width:480px){.games-view{padding:16px 12px 26px}.games-head{align-items:center}.games-count{font-size:8px}.game-tab{padding:8px;gap:8px}.game-tab-icon{width:30px;height:30px}.game-tab b{font-size:12px}.game-tab small{font-size:8px}.game-panel{padding:11px;border-radius:17px}.game-stat{min-width:58px;padding:6px 8px}.game-name{font-size:16px}.game-controls{gap:6px}.game-control{height:40px;min-width:40px}.blocks-controls{gap:5px}}
 @media(prefers-reduced-motion:reduce){.game-panel.active{animation:none}}
+\n@media(max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{width:auto;height:min(48dvh,500px);display:flex;justify-content:center}.game-panel[data-game-panel="blocks"] .game-canvas{width:auto;height:100%;max-width:100%}}\n@media(max-width:480px) and (max-height:760px){.game-panel[data-game-panel="blocks"] .game-stage{height:min(43dvh,390px)}.game-help{margin-top:8px}}\n
