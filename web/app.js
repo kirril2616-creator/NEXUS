@@ -11,7 +11,8 @@ const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let speechCurrentText="";
-let speechCurrentButton=null;\nlet speechAudio=null,speechAbortController=null,speechObjectUrl=null;
+let speechCurrentButton=null;
+let speechAudio=null,speechAbortController=null,speechObjectUrl=null;
 let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
