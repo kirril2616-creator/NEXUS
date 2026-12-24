@@ -78,19 +78,6 @@
  .game-help{font-size:12px}
 }
 
-/* Live NEXUS Challenges */
-.challenge-layer{position:absolute;inset:0;z-index:5;display:grid;place-items:center;padding:12px;background:#05050570;backdrop-filter:blur(2px);border-radius:14px;pointer-events:none}
-.challenge-target{width:min(100%,310px);padding:14px;border:1px solid #ffffff55;border-radius:17px;background:#080808f2;box-shadow:0 12px 50px #000;pointer-events:auto;text-align:center}
-.challenge-title{display:flex;justify-content:space-between;align-items:center;font:700 11px "Space Grotesk",sans-serif;letter-spacing:.12em}
-.challenge-time{font:700 19px "Space Grotesk",sans-serif}
-.challenge-subtitle{font:11px "DM Sans",sans-serif;color:#aaa;margin:6px 0 10px}
-.challenge-pattern,.challenge-input{display:grid;grid-template-columns:repeat(7,1fr);gap:4px;width:min(100%,190px);margin:0 auto}
-.challenge-cell{aspect-ratio:1;border:1px solid #ffffff25;border-radius:4px;background:#ffffff08;padding:0;touch-action:none}
-.challenge-pattern .challenge-cell.on{background:#f4f4f4;box-shadow:0 0 8px #fff8}
-.challenge-input{margin-top:10px;width:min(100%,210px)}
-.challenge-input .challenge-cell{cursor:crosshair}
-.challenge-input .challenge-cell.on{background:#fff;border-color:#fff}
-.challenge-footer{font:10px "DM Sans",sans-serif;color:#777;margin-top:9px}
 .challenge-result{position:absolute;z-index:8;left:50%;top:12px;transform:translateX(-50%);display:flex;gap:9px;align-items:center;white-space:nowrap;padding:10px 14px;border:1px solid #ffffff50;border-radius:999px;background:#090909ed;color:#fff;box-shadow:0 5px 25px #000;font:11px "DM Sans",sans-serif;animation:challenge-pop .2s ease}
 .challenge-result b{font:700 10px "Space Grotesk",sans-serif;letter-spacing:.1em}
-@keyframes challenge-pop{from{opacity:0;translate:0 -6px}to{opacity:1;translate:0 0}}
+@keyframes challenge-pop{from{opacity:0;translate:0 -6px}
