@@ -47,6 +47,33 @@ async def connect(database_url: str) -> None:
             )
         """)
 
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_access_users (
+                telegram_user_id BIGINT PRIMARY KEY,
+                first_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        # Preserve access for the two most recently active Telegram accounts.
+        # This seeds the cap once from existing usage without admitting new accounts.
+        await conn.execute("""
+            INSERT INTO nexus_access_users (telegram_user_id, last_seen_at)
+            SELECT telegram_user_id, MAX(last_seen_at)
+            FROM (
+                SELECT telegram_user_id, MAX(created_at) AS last_seen_at
+                FROM nexus_chat_messages
+                GROUP BY telegram_user_id
+                UNION ALL
+                SELECT telegram_user_id, MAX(updated_at) AS last_seen_at
+                FROM nexus_calendar_events
+                GROUP BY telegram_user_id
+            ) activity
+            GROUP BY telegram_user_id
+            ORDER BY MAX(last_seen_at) DESC
+            LIMIT 2
+            ON CONFLICT (telegram_user_id) DO NOTHING
+        """)
+
 async def close() -> None:
     global _pool
     if _pool is not None:
@@ -55,6 +82,35 @@ async def close() -> None:
 
 def ready() -> bool:
     return _pool is not None
+
+async def claim_access_slot(user_id: int) -> bool:
+    """Allow at most two Telegram accounts, shared by the bot and Mini App."""
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        async with conn.transaction():
+            # Serialize first-time registrations so simultaneous requests cannot
+            # claim the final slot twice.
+            await conn.execute("SELECT pg_advisory_xact_lock(731942016)")
+            exists = await conn.fetchval(
+                "SELECT EXISTS(SELECT 1 FROM nexus_access_users WHERE telegram_user_id = $1)",
+                user_id,
+            )
+            if exists:
+                await conn.execute(
+                    "UPDATE nexus_access_users SET last_seen_at = NOW() WHERE telegram_user_id = $1",
+                    user_id,
+                )
+                return True
+            count = await conn.fetchval("SELECT COUNT(*) FROM nexus_access_users")
+            if count >= 2:
+                return False
+            await conn.execute(
+                "INSERT INTO nexus_access_users (telegram_user_id) VALUES ($1) ON CONFLICT DO NOTHING",
+                user_id,
+            )
+            return True
+
 
 async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") -> list[dict[str, str]]:
     if _pool is None:
