@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/flow.css?v=entry-code-20261225">
+<link rel="stylesheet" href="/flow.css?v=codex-workspace-20261225">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
 <div class="nexus-intro" id="nexusIntro"><div class="nexus-code-wall" aria-hidden="true"><pre>const NEXUS = await system.initialize({ mode: "OBSIDIAN" });
@@ -153,5 +153,5 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
 <script>
 (()=>{const intro=document.getElementById("nexusIntro"),enter=document.getElementById("nexusEnter"),entry=document.getElementById("nexusEntry"),sequence=document.getElementById("nexusIntroSequence"),audio=document.getElementById("nexusIntroAudio"),hint=document.getElementById("nexusEntryHint");if(!intro||!enter)return;const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;if(reduced){intro.remove();return}let started=false;enter.addEventListener("click",()=>{if(started)return;started=true;if(audio){try{audio.currentTime=0;const playback=audio.play();playback?.catch(()=>{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"})}catch{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"}}entry.setAttribute("aria-hidden","true");sequence.setAttribute("aria-hidden","false");intro.classList.add("is-started");window.setTimeout(()=>{intro.classList.add("is-leaving");window.setTimeout(()=>intro.remove(),650)},5350)})})();
 </script>
-<script src="/app.js?v=chat-first-20261224"></script>\n<script src="/games.js?v=4"></script>
+<script src="/app.js?v=codex-workspace-20261225"></script>\n<script src="/games.js?v=4"></script>
 </body></html>
