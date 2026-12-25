@@ -66,25 +66,29 @@ function toggleTools(force){
   document.body.classList.toggle("tools-open",open);
   $("workspaceMenu")?.setAttribute("aria-expanded",String(open));
   $("chatBack")?.setAttribute("aria-expanded",String(open));
+  $("codexBack")?.setAttribute("aria-expanded",String(open));
 }
 function go(view){
   if(view!=="assistant")stopMessageSpeech();
   toggleTools(false);
   if(view!=="voice"&&voiceSocket)stopVoice();
   if(view!=="assistant"){ $("chatInput")?.blur(); closeModelPicker(); }
+  if(view!=="codex")$("codexInput")?.blur();
   document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
-  document.body.classList.toggle("chat-open",view==="assistant");
+  document.body.classList.toggle("chat-open",view==="assistant"||view==="codex");
   document.body.classList.toggle("voice-open",view==="voice");
   if(view==="calendar"){renderCalendar();loadCalendar();}
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
+  if(view==="codex"){drawCodexWorkspace();loadCodexStatus();requestAnimationFrame(()=>$("codexInput")?.focus({preventScroll:true}));}
   
   document.querySelector(".workspace")?.scrollTo({top:0,behavior:"auto"});
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
 $("chatBack").onclick=()=>toggleTools();
+$("codexBack").onclick=()=>toggleTools();
 $("workspaceMenu").onclick=()=>toggleTools();
 
 function plural(n,one,few,many){
@@ -289,17 +293,32 @@ function drawHistory(){
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
   stopMessageSpeech();
-  if(!["gemini","mistral","groq","vaaya","codex"].includes(provider))return;
+  if(!["gemini","mistral","groq","vaaya"].includes(provider))return;
   if(activeProvider===provider&&provider!=="vaaya")return;
   if(activeProvider==="gemini")geminiHistory=history;
   else if(activeProvider==="mistral")mistralHistory=history;
   else if(activeProvider==="groq")groqHistory=history;
   else if(activeProvider==="vaaya")vaayaHistory=history;
-  else{codexHistory=history;persistCodexHistory()}
   activeProvider=provider;
-  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:provider==="vaaya"?vaayaHistory:codexHistory;
-  if(provider!=="codex"&&!history.length)loadHistory(provider);
+  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:vaayaHistory;
+  if(!history.length)loadHistory(provider);
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
+  const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
+  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash")};
+  $("modelLabel").textContent=modelNames[provider];
+  document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel));
+  $("vaayaModelChoices").hidden=true;
+  $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(el=>el.hidden=false);
+  $("modelStatus").textContent="● ONLINE";
+  closeModelPicker();
+  $("chatInput").placeholder="Напиши сообщение...";
+  $("attachImage").disabled=provider==="mistral"||provider==="groq"||provider==="vaaya";
+  $("webSearchButton").disabled=false;
+  $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya")?"Вложения пока доступны в Gemini":"Прикрепить фото";
+  document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
+  drawHistory();
+}
+document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
   const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
   const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash"),codex:"Coding Agent"};
   $("modelLabel").textContent=modelNames[provider];
@@ -395,7 +414,7 @@ $("imageInput").onchange=async event=>{
 async function sendMessage(value,images=[],editMeta=null){
   const message=value.trim();if(!message&&!images.length)return;
   const displayText=message||"Проанализируй прикреплённое изображение.";
-  const pending={text:webSearchEnabled&&activeProvider!=="codex"?"Ищу, отъебись нахуй, заебал…":"Думаю…",from:"bot",pending:true,searching:webSearchEnabled&&activeProvider!=="codex"};
+  const pending={text:webSearchEnabled?"Ищу, отъебись нахуй, заебал…":"Думаю…",from:"bot",pending:true,searching:webSearchEnabled};
   if(editMeta)history.splice(editMeta.index);
   history.push({text:displayText,from:"user",imagePreviews:images.map(item=>item.preview),id:editMeta?.messageId},pending);drawHistory();
   const input=$("chatInput"),send=$("sendMessage");
@@ -405,32 +424,24 @@ async function sendMessage(value,images=[],editMeta=null){
   let searchPhraseIndex=0;
   const searchTimer=pending.searching?setInterval(()=>{searchPhraseIndex=(searchPhraseIndex+1)%searchPhrases.length;pending.text=searchPhrases[searchPhraseIndex];const status=$("chatMessages").querySelector(".message-row:last-child .message-text");if(status&&pending.pending)status.textContent=pending.text},1900):null;
   try{
-    const isCodex=activeProvider==="codex";
     const provider=activeProvider;
-    const previousContext=isCodex?history.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-5000):"";
-    const codexPrompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
-    const response=await fetch(isCodex?"/api/codex/run":"/api/assistant/chat",{
+    const response=await fetch("/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify(isCodex?{prompt:codexPrompt,images:images.map(({mime_type,data})=>({mime_type,data}))}:{provider,model:provider==="vaaya"?selectedVaayaModel:undefined,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify({provider,model:provider==="vaaya"?selectedVaayaModel:undefined,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
+    pending.text=data.reply||"Пустой ответ от AI.";
     if(data.user_message_id)history[history.length-2].id=data.user_message_id;
-    if(activeProvider==="codex"&&data.changed_files){
-      pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
-      if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
-      if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);      if(data.ok===false)pending.text+="\n\nCodex завершился с ошибкой (код "+data.exit_code+").";
-    }
   }catch(error){
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
     else pending.text="Ошибка: "+error.message;
   }
   if(searchTimer)clearInterval(searchTimer);
   pending.pending=false;pending.searching=false;input.disabled=false;send.disabled=false;
-  if(activeProvider==="codex"){codexHistory=history;persistCodexHistory()}else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;
+  if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;
   drawHistory();input.blur();
   if(autoSpeechEnabled&&!pending.text.startsWith("Ошибка:")&&!pending.text.startsWith("Не удалось")){
     const actions=$("chatMessages").lastElementChild?.querySelector(".message-actions");
@@ -443,9 +454,6 @@ $("chatForm").onsubmit=event=>{
   input.value="";selectedImages=[];renderImagePreview();input.blur();sendMessage(value,images);
 };
 $("clearChat").onclick=async()=>{
-  if(activeProvider==="codex"){
-    history.splice(0,history.length);codexHistory=history;persistCodexHistory();drawHistory();toast("История Codex очищена");return;
-  }
   if(!initData){toast("Открой NEXUS через Telegram");return}
   const button=$("clearChat");button.disabled=true;
   try{
@@ -886,3 +894,68 @@ $("calendarDelete").onclick=async()=>{
   try{await calendarRequest("/api/calendar/events/"+editingCalendarEvent.id,{method:"DELETE"});closeCalendarForm();await loadCalendar(true);toast("Событие удалено")}
   catch(error){toast("Не удалось удалить: "+error.message)}
 };
+
+function drawCodexWorkspace(){
+  const box=$("codexMessages");if(!box)return;
+  box.replaceChildren();
+  if(!codexHistory.length){
+    const welcome=document.createElement("div");welcome.className="welcome-message";
+    welcome.innerHTML="<div class='welcome-mark codex-welcome-mark'>⌘</div><h2>Codex готов.</h2><p>Задавай задачи по NEXUS. Codex работает в отдельной копии репозитория.</p>";
+    box.append(welcome);return;
+  }
+  codexHistory.forEach(item=>{
+    const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
+    if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar codex-avatar";avatar.textContent="⌘";row.append(avatar)}
+    const wrap=document.createElement("div");wrap.className="message-wrap";
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
+    wrap.append(bubble);row.append(wrap);box.append(row);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+async function loadCodexStatus(){
+  if(!initData){$("codexStatus").textContent="● OPEN VIA TELEGRAM";return}
+  try{
+    const response=await fetch("/api/codex/status",{headers:{"X-Telegram-Init-Data":initData}});
+    const data=await response.json();
+    $("codexStatus").textContent=response.ok&&data.configured?"● XINGCHI · ONLINE":"● CODEX WORKER OFFLINE";
+  }catch{$("codexStatus").textContent="● CODEX STATUS UNAVAILABLE"}
+}
+async function sendCodexWorkspaceMessage(value){
+  const message=value.trim();if(!message)return;
+  const pending={text:"Codex запускает задачу…",from:"bot",pending:true};
+  codexHistory.push({text:message,from:"user"},pending);persistCodexHistory();drawCodexWorkspace();
+  const input=$("codexInput"),send=$("codexSend");
+  input.disabled=true;send.disabled=true;
+  if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawCodexWorkspace();return}
+  const previousContext=codexHistory.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-6000);
+  const prompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
+  try{
+    const response=await fetch("/api/codex/run",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({prompt})
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
+    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
+    pending.text=data.reply||"Codex не вернул текстовый ответ.";
+    if(data.changed_files)pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
+    if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
+    if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
+    $("codexStatus").textContent="● XINGCHI · ONLINE";
+  }catch(error){
+    pending.text="Ошибка Codex: "+error.message;
+    $("codexStatus").textContent="● CODEX ERROR";
+  }
+  pending.pending=false;persistCodexHistory();drawCodexWorkspace();
+  input.disabled=false;send.disabled=false;input.focus({preventScroll:true});
+}
+$("codexForm").onsubmit=event=>{
+  event.preventDefault();const input=$("codexInput"),value=input.value.trim();if(!value)return;
+  input.value="";sendCodexWorkspaceMessage(value);
+};
+$("clearCodexChat").onclick=()=>{
+  codexHistory=[];persistCodexHistory();drawCodexWorkspace();toast("История Codex очищена");
+};
+document.querySelectorAll(".codex-suggestions .suggestion").forEach(button=>button.addEventListener("click",()=>sendCodexWorkspaceMessage(button.textContent)));
+drawCodexWorkspace();
