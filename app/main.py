@@ -668,27 +668,40 @@ async def calendar_delete_event(event_id: int, user: dict = Depends(current_user
         raise HTTPException(status_code=404, detail="Событие не найдено")
     return {"ok": True}
 
+@app.get("/api/codex/status")
+async def codex_status(user: dict = Depends(current_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        return {"configured": False, "online": False, "model": "gpt-6.3-astra"}
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
+            response = await client.get(settings.codex_worker_url.rstrip("/") + "/health")
+        response.raise_for_status()
+        status = response.json()
+        online = status.get("status") == "online" and bool(status.get("xingchi_configured"))
+        return {
+            "configured": online,
+            "online": online,
+            "model": status.get("model", "gpt-6.3-astra"),
+        }
+    except (httpx.HTTPError, ValueError):
+        return {"configured": False, "online": False, "model": "gpt-6.3-astra"}
+
+
 @app.post("/api/codex/run")
 async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
-    if not settings.gemini_api_key:
-        raise HTTPException(status_code=503, detail="Gemini API key is not configured")
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
-    images = decode_images(data.images)
+    if data.images:
+        raise HTTPException(status_code=415, detail="В отдельном Codex-разделе пока поддерживаются только текстовые запросы.")
     url = settings.codex_worker_url.rstrip("/") + "/run"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
             response = await client.post(
                 url,
-                headers={
-                    "X-Nexus-Worker-Token": settings.codex_worker_token,
-                    "X-Nexus-Gemini-Key": settings.gemini_api_key,
-                },
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
                 json={
                     "telegram_user_id": int(user["id"]),
                     "prompt": data.prompt.strip(),
-                    "model": settings.gemini_model,
-                    "images": [{"mime_type": mime, "data": base64.b64encode(raw).decode("ascii")} for mime, raw in images],
                 },
             )
     except httpx.TimeoutException as exc:
