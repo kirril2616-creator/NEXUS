@@ -1,44 +1,48 @@
-# NEXUS Codex Worker
+# NEXUS Xingchi Codex Worker
 
-Separate service for running Codex CLI away from the small main NEXUS web instance.
+Internal coding-agent service used by the standalone **Codex** section inside the NEXUS Mini App. It runs the official Codex CLI against Xingchi's Responses API. The user-facing chat, navigation and history remain inside the main NEXUS app.
 
-## Render service
+## Existing Render worker
 
-Create a separate **Web Service** from this repository and branch `codex-agent-integration`.
-
+Use the existing Docker Web Service for this repository:
+- Branch: `codex-agent-integration`
 - Runtime: Docker
-- Root directory: leave blank
 - Dockerfile path: `codex_worker/Dockerfile`
 - Health check path: `/health`
-- No persistent disk is required. Workspace patches are saved in the existing PostgreSQL database.
+- No persistent disk is required. Per-user workspace patches are stored in the shared PostgreSQL database.
 
-Environment variables:
+The Docker image installs Node.js 22 and Codex CLI `0.180.0`.
 
-- `CODEX_API_KEY`: OpenAI API key; never put it in chat or source control.
-- `NEXUS_CODEX_WORKER_TOKEN`: long random secret shared only with the main NEXUS service.
-- `DATABASE_URL`: same PostgreSQL connection string used by the main NEXUS service. The worker creates a separate `nexus_codex_workspaces` table automatically.
-- `CODEX_REPO_URL`: optional; defaults to the public NEXUS GitHub repository.
-- `CODEX_BASE_BRANCH`: optional; defaults to `codex-agent-integration`.
-- `CODEX_TIMEOUT_SECONDS`: optional; defaults to 600.
+## Worker environment variables
 
-The worker clones the configured branch into a per-Telegram-user workspace and runs
-`codex exec --json --sandbox workspace-write`. It stores a cumulative Git patch in PostgreSQL
-after each run, so work survives free Render instances spinning down or restarting. It does
-not push commits or change the deployed main branch. One global execution slot prevents
-simultaneous Codex processes on the small worker instance.
+Required:
+- `XINGCHI_API_KEY`: Xingchi UseKey token. Keep it only on this worker service. Never add it to GitHub or the main NEXUS service.
+- `NEXUS_CODEX_WORKER_TOKEN`: long random internal secret shared with the main NEXUS service.
+- `DATABASE_URL`: same PostgreSQL connection string used by the main NEXUS service.
+
+Optional:
+- `CODEX_MODEL`: defaults to `gpt-6.3-astra`.
+- `CODEX_REVIEW_MODEL`: defaults to `gpt-6.3-astra`.
+- `CODEX_REPO_URL`: defaults to the NEXUS GitHub repository.
+- `CODEX_BASE_BRANCH`: defaults to `codex-agent-integration`.
+- `CODEX_TIMEOUT_SECONDS`: defaults to 600.
+
+The worker writes the Xingchi provider settings to `CODEX_HOME/config.toml` with file permissions `0600`. It uses the official Codex CLI and the provider settings supplied by Xingchi:
+- Base URL: `https://api.xingchiapi.com/v1`
+- Wire API: `responses`
+- WebSockets enabled
+- Model: `gpt-6.3-astra`
+
+Each Telegram user receives an isolated clone of the configured repository branch. Codex runs with `--sandbox workspace-write`, so it can edit files in that isolated clone. A cumulative Git patch is saved to PostgreSQL after each task. It does not push commits or modify the deployed branch automatically. One global execution slot prevents overlapping Codex runs on the free worker instance.
 
 ## Main NEXUS service
 
-Add these environment variables to the existing NEXUS web service:
+Set these variables on the main NEXUS Web Service:
+- `CODEX_WORKER_URL`: public HTTPS URL of the worker, without a trailing slash.
+- `NEXUS_CODEX_WORKER_TOKEN`: exactly the same internal token as on the worker.
 
-- `CODEX_WORKER_URL`: the public HTTPS URL of the Codex Worker, without a trailing slash.
-- `NEXUS_CODEX_WORKER_TOKEN`: exactly the same secret as on the worker.
+The main NEXUS service does not need the Xingchi API key. It sends authenticated prompts to the worker; the key never reaches the browser or the main service.
 
-Keep `CODEX_API_KEY` only on the worker. The main NEXUS service does not need the Codex API key.
+## Security
 
-## Security notes
-
-Keep this service dedicated to NEXUS. The internal token is never passed to the Codex child
-process. The worker accepts only numeric Telegram user IDs and prompts; it does not accept
-arbitrary filesystem paths or repository URLs per request. Codex is restricted to the cloned
-workspace. Review returned diffs before merging or deploying.
+The worker accepts requests only from the main NEXUS service using the internal token. It accepts a numeric Telegram user ID and a prompt, not arbitrary repository URLs or filesystem paths. Each user's changes remain in their isolated workspace until reviewed and deliberately merged.
