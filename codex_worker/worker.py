@@ -289,6 +289,69 @@ async def restore_saved_patch(user_id: int, path: Path) -> list[str]:
     return []
 
 
+async def find_conflict_marker_files(path: Path) -> list[str]:
+    """Find literal merge-conflict markers in the current working tree."""
+    code, output, error = await run_command(
+        ["git", "grep", "-l", "-I", "-E", "^(<<<<<<<|=======|>>>>>>>)", "--", "."],
+        path,
+        timeout=30,
+    )
+    if code == 1:
+        return []
+    if code != 0:
+        log.error("git grep conflict-marker scan failed: %s", error[-500:])
+        raise HTTPException(status_code=500, detail="Не удалось проверить файлы на маркеры конфликта Git.")
+    return sorted({line.strip() for line in output.splitlines() if line.strip()})
+
+
+async def resolve_workspace_conflicts(root: Path, conflict_paths: list[str], user_id: int) -> None:
+    """Resolve conflicts in a dedicated turn and enforce postconditions before user work."""
+    paths = sorted(set(conflict_paths))
+    if not paths:
+        return
+    path_list = "\\n".join(f"- {name}" for name in paths)
+    resolution_prompt = (
+        "This is a dedicated repository repair task. Do not answer the user or perform any unrelated task. "
+        "Resolve all Git merge conflicts in the listed files. Read the complete current file and inspect the "
+        "Git index/base versions when useful. Preserve valid behavior from both sides, then produce one coherent "
+        "implementation. NEVER write conflict marker strings such as <<<<<<<, =======, or >>>>>>> into source files. "
+        "Do not leave any conflict markers or unmerged index entries. Run relevant syntax checks if practical. "
+        "Stage each resolved file with git add. Do not commit, push, or modify unrelated files.\\n\\n"
+        "Files requiring repair:\\n"
+        f"{path_list}"
+    )
+    await run_codex(root, resolution_prompt, user_id)
+
+    remaining_index = await run_command(
+        ["git", "diff", "--name-only", "--diff-filter=U"], root, timeout=30
+    )
+    if remaining_index[0] != 0:
+        raise HTTPException(status_code=500, detail="Не удалось проверить индекс Git после разрешения конфликтов.")
+    unresolved = [line.strip() for line in remaining_index[1].splitlines() if line.strip()]
+    remaining_markers = await find_conflict_marker_files(root)
+    if unresolved or remaining_markers:
+        details = sorted(set(unresolved + remaining_markers))
+        log.error("Codex conflict repair failed validation for: %s", ", ".join(details))
+        raise HTTPException(
+            status_code=409,
+            detail=(
+                "Codex пока не смог безопасно разрешить конфликт. Сохранённые изменения не перезаписаны. "
+                "Проблемные файлы: " + ", ".join(details[:20])
+            ),
+        )
+
+    for name in paths:
+        code, _, error = await run_command(["git", "add", "--", name], root, timeout=30)
+        if code:
+            raise HTTPException(
+                status_code=409,
+                detail=f"Не удалось зафиксировать разрешение конфликта для {name}: {error[-500:]}",
+            )
+    check = await run_command(["git", "diff", "--name-only", "--diff-filter=U"], root, timeout=30)
+    if check[0] != 0 or check[1].strip():
+        raise HTTPException(status_code=409, detail="В индексе Git всё ещё остались неразрешённые конфликты.")
+
+
 async def ensure_workspace(user_id: int, path: Path) -> list[str]:
     if not (path / ".git").is_dir():
         path.parent.mkdir(parents=True, exist_ok=True)
@@ -658,21 +721,29 @@ async def run_agent_endpoint(
         async with global_slots:
             workspace = workspace_path(data.telegram_user_id)
             restore_conflicts = await ensure_workspace(data.telegram_user_id, workspace)
-            prompt = data.prompt.strip()
-            if restore_conflicts:
-                conflict_list = "\n".join(f"- {name}" for name in restore_conflicts)
-                prompt = (
-                    "FIRST, safely reconcile the restored user's saved workspace changes with the newer "
-                    "base-branch changes. Git left unresolved three-way merge conflicts in these files:\n"
-                    f"{conflict_list}\n\n"
-                    "Inspect each conflicted file and its conflict markers. Preserve the intended functionality "
-                    "from BOTH the saved workspace and the newer base branch; do not simply choose ours or theirs. "
-                    "Resolve every conflict marker, keep the resulting implementation coherent, and stage each "
-                    "resolved file with git add so the index no longer contains unmerged entries. Do not commit. "
-                    "After all conflicts are resolved, continue with the user's actual request below.\n\n"
-                    f"USER REQUEST:\n{prompt}"
+            # Detect both genuine unmerged Git index entries and literal conflict
+            # markers accidentally written into a file by an earlier agent turn.
+            marker_conflicts = await find_conflict_marker_files(workspace)
+            conflicts_to_resolve = sorted(set(restore_conflicts + marker_conflicts))
+            if conflicts_to_resolve:
+                log.warning(
+                    "Running dedicated conflict repair before user task: %s",
+                    ", ".join(conflicts_to_resolve),
                 )
-            reply = await run_codex(workspace, prompt, data.telegram_user_id)
+                await resolve_workspace_conflicts(workspace, conflicts_to_resolve, data.telegram_user_id)
+
+            prompt = data.prompt.strip()
+            reply = await run_codex(
+                workspace,
+                (
+                    "You are the coding agent inside NEXUS. Only modify repository files when the user's "
+                    "request actually requires code or file changes. For greetings, explanations, questions, "
+                    "and other conversational requests, answer normally without changing any files. "
+                    "Never create or leave Git conflict markers in files.\\n\\n"
+                    f"USER REQUEST:\\n{prompt}"
+                ),
+                data.telegram_user_id,
+            )
 
             await run_command(["git", "add", "-N", "--", "."], workspace, timeout=30)
             _, status, _ = await run_command(["git", "status", "--short"], workspace, timeout=30)
