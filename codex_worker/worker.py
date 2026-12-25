@@ -3,12 +3,17 @@ import hmac
 import json
 import logging
 import os
+import pwd
+import secrets
 import shutil
 from contextlib import asynccontextmanager
 from pathlib import Path
 
 import asyncpg
-from fastapi import FastAPI, Header, HTTPException
+import httpx
+from fastapi import FastAPI, Header, HTTPException, Request
+from fastapi.responses import StreamingResponse
+from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
 logging.basicConfig(level=logging.INFO)
@@ -20,7 +25,7 @@ REPO_URL = os.getenv("CODEX_REPO_URL", "https://github.com/kirril2616-creator/NE
 BASE_BRANCH = os.getenv("CODEX_BASE_BRANCH", "codex-agent-integration")
 DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/data/nexus-codex"))
 WORKSPACES = DATA_DIR / "workspaces"
-CODEX_HOME = DATA_DIR / "codex-home"
+TENANT_HOME_ROOT = DATA_DIR / "tenants"
 XINGCHI_API_KEY = os.getenv("XINGCHI_API_KEY", "").strip()
 CODEX_MODEL = os.getenv("CODEX_MODEL", "gpt-6.3-astra")
 CODEX_REVIEW_MODEL = os.getenv("CODEX_REVIEW_MODEL", CODEX_MODEL)
@@ -30,6 +35,7 @@ MAX_PATCH_BYTES = 5_000_000
 db_pool: asyncpg.Pool | None = None
 locks: dict[str, asyncio.Lock] = {}
 global_slots = asyncio.Semaphore(1)
+proxy_tokens: dict[str, int] = {}
 
 
 class RunRequest(BaseModel):
@@ -51,7 +57,7 @@ async def lifespan(app: FastAPI):
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
-    CODEX_HOME.mkdir(parents=True, exist_ok=True)
+    TENANT_HOME_ROOT.mkdir(parents=True, exist_ok=True)
     log.info("Codex workspace database connected")
     log.info("Codex CLI check: installed=%s path=%s", bool(shutil.which("codex")), shutil.which("codex") or "missing")
     yield
@@ -72,10 +78,55 @@ def toml_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
 
 
-def prepare_codex_config() -> dict[str, str]:
+async def ensure_codex_identity(user_id: int, root: Path):
+    """Give each tenant a separate unprivileged Unix identity and private home."""
+    username = f"nexus-codex-{user_id}"
+    try:
+        account = pwd.getpwnam(username)
+    except KeyError:
+        proc = await asyncio.create_subprocess_exec(
+            "useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", username,
+            stdin=asyncio.subprocess.DEVNULL,
+            stdout=asyncio.subprocess.PIPE,
+            stderr=asyncio.subprocess.PIPE,
+        )
+        _, error = await proc.communicate()
+        if proc.returncode:
+            try:
+                account = pwd.getpwnam(username)
+            except KeyError as exc:
+                raise RuntimeError(
+                    "Could not create isolated Codex user: " + error.decode(errors="replace")[-1000:]
+                ) from exc
+        else:
+            account = pwd.getpwnam(username)
+
+    tenant_home = TENANT_HOME_ROOT / str(user_id)
+    tenant_home.mkdir(parents=True, exist_ok=True)
+    # The worker remains root for database and Git bookkeeping. Codex itself
+    # runs as this tenant-only UID and cannot traverse another tenant's 0700 dir.
+    for base, dirs, files in os.walk(root, followlinks=False):
+        os.chown(base, account.pw_uid, account.pw_gid)
+        for name in dirs:
+            path = os.path.join(base, name)
+            os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+        for name in files:
+            path = os.path.join(base, name)
+            os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+    os.chown(root, account.pw_uid, account.pw_gid)
+    os.chmod(root, 0o700)
+    os.chown(tenant_home, account.pw_uid, account.pw_gid)
+    os.chmod(tenant_home, 0o700)
+    return account, tenant_home
+
+
+def prepare_codex_config(tenant_home: Path, user_id: int) -> tuple[dict[str, str], str]:
     if not XINGCHI_API_KEY:
         raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
-    CODEX_HOME.mkdir(parents=True, exist_ok=True)
+    tenant_home.mkdir(parents=True, exist_ok=True)
+    proxy_token = secrets.token_urlsafe(32)
+    proxy_tokens[proxy_token] = user_id
+    proxy_base = f"http://127.0.0.1:{os.getenv('PORT', '10000')}/xingchi/v1"
     config = [
         'model_provider = "OpenAI"',
         f"model = {toml_string(CODEX_MODEL)}",
@@ -88,12 +139,12 @@ def prepare_codex_config() -> dict[str, str]:
         "",
         "[model_providers.OpenAI]",
         'name = "OpenAI"',
-        'base_url = "https://api.xingchiapi.com/v1"',
-        'model_catalog_url = "https://api.xingchiapi.com/v1/models"',
+        f"base_url = {toml_string(proxy_base)}",
+        f"model_catalog_url = {toml_string(proxy_base + '/models')}",
         'wire_api = "responses"',
         "supports_websockets = false",
         "requires_openai_auth = false",
-        f"experimental_bearer_token = {toml_string(XINGCHI_API_KEY)}",
+        f"experimental_bearer_token = {toml_string(proxy_token)}",
         'http_headers = { "x-openai-actor-authorization" = "local-image-extension" }',
         "",
         "[features]",
@@ -102,24 +153,30 @@ def prepare_codex_config() -> dict[str, str]:
         "goals = true",
         "",
     ]
-    config_path = CODEX_HOME / "config.toml"
+    config_path = tenant_home / "config.toml"
     config_path.write_text("\n".join(config), encoding="utf-8")
     config_path.chmod(0o600)
     env = {
-        key: value
-        for key, value in os.environ.items()
-        if key not in {"XINGCHI_API_KEY", "NEXUS_CODEX_WORKER_TOKEN", "DATABASE_URL"}
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": str(tenant_home),
+        "CODEX_HOME": str(tenant_home),
+        "CI": "1",
+        "TMPDIR": "/tmp",
+        "LANG": "C.UTF-8",
     }
-    env["CODEX_HOME"] = str(CODEX_HOME)
-    env["CI"] = "1"
-    return env
-
+    return env, proxy_token
 
 async def run_command(args: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str, str]:
     proc = await asyncio.create_subprocess_exec(
         *args,
         cwd=str(cwd),
-        env={**os.environ, "CI": "1"},
+        env={
+            **os.environ,
+            "CI": "1",
+            "GIT_CONFIG_COUNT": "1",
+            "GIT_CONFIG_KEY_0": "safe.directory",
+            "GIT_CONFIG_VALUE_0": str(cwd),
+        },
         stdin=asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
@@ -196,13 +253,23 @@ async def ensure_workspace(user_id: int, path: Path) -> list[str]:
     return [line.strip() for line in conflicts.splitlines() if line.strip()]
 
 
-async def run_codex(root: Path, prompt: str) -> str:
+async def run_codex(root: Path, prompt: str, user_id: int) -> str:
     """Run Codex through its official bidirectional App Server JSON-RPC protocol."""
     if not shutil.which("codex"):
         raise HTTPException(status_code=503, detail="Codex CLI is not installed on the worker")
 
-    env = prepare_codex_config()
-    command = ["codex", "app-server", "--listen", "stdio://"]
+    account, tenant_home = await ensure_codex_identity(user_id, root)
+    env, proxy_token = prepare_codex_config(tenant_home, user_id)
+    command = [
+        "setpriv",
+        f"--reuid={account.pw_uid}",
+        f"--regid={account.pw_gid}",
+        "--clear-groups",
+        "--no-new-privs",
+        "--bounding-set=-all",
+        "--",
+        "codex", "app-server", "--listen", "stdio://",
+    ]
     stderr_tail = bytearray()
     process = None
     stderr_task = None
@@ -304,7 +371,7 @@ async def run_codex(root: Path, prompt: str) -> str:
                 "model": CODEX_MODEL,
                 "cwd": str(root),
                 "approvalPolicy": "never",
-                "sandbox": "workspace-write",
+                "sandbox": "danger-full-access",
             },
         })
         thread_result = await wait_for_response(1)
@@ -323,9 +390,8 @@ async def run_codex(root: Path, prompt: str) -> str:
                 "model": CODEX_MODEL,
                 "approvalPolicy": "never",
                 "sandboxPolicy": {
-                    "type": "workspaceWrite",
-                    "writableRoots": [str(root)],
-                    "networkAccess": True,
+                    "type": "externalSandbox",
+                    "networkAccess": "enabled",
                 },
             },
         })
@@ -412,12 +478,74 @@ async def run_codex(root: Path, prompt: str) -> str:
         log.error("Codex App Server failed: %s", detail[-4000:])
         raise HTTPException(status_code=502, detail=detail[:1500] or "Codex App Server завершился с ошибкой.")
     finally:
+        proxy_tokens.pop(proxy_token, None) if "proxy_token" in locals() else None
         if stderr_task:
             stderr_task.cancel()
             try:
                 await stderr_task
             except asyncio.CancelledError:
                 pass
+
+
+@app.api_route(
+    "/xingchi/{path:path}",
+    methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
+)
+async def xingchi_proxy(path: str, request: Request):
+    """Local credential-injecting proxy; the Codex process never receives Xingchi's real key."""
+    auth = request.headers.get("authorization", "")
+    supplied = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
+    if not supplied or supplied not in proxy_tokens:
+        raise HTTPException(status_code=401, detail="Unauthorized")
+    if not XINGCHI_API_KEY:
+        raise HTTPException(status_code=503, detail="Xingchi is not configured")
+
+    upstream_url = f"https://api.xingchiapi.com/v1/{path}"
+    if request.url.query:
+        upstream_url += "?" + request.url.query
+    excluded = {
+        "host", "authorization", "content-length", "connection",
+        "transfer-encoding", "accept-encoding",
+    }
+    headers = {
+        key: value for key, value in request.headers.items()
+        if key.lower() not in excluded
+    }
+    headers["authorization"] = f"Bearer {XINGCHI_API_KEY}"
+    headers["x-openai-actor-authorization"] = "local-image-extension"
+
+    client = httpx.AsyncClient(
+        timeout=httpx.Timeout(connect=20.0, read=None, write=60.0, pool=20.0),
+        follow_redirects=False,
+    )
+    try:
+        upstream_request = client.build_request(
+            request.method,
+            upstream_url,
+            headers=headers,
+            content=await request.body(),
+        )
+        upstream = await client.send(upstream_request, stream=True)
+    except Exception:
+        await client.aclose()
+        log.exception("Xingchi proxy request failed")
+        raise HTTPException(status_code=502, detail="Could not reach Xingchi")
+
+    response_headers = {
+        key: value for key, value in upstream.headers.items()
+        if key.lower() not in {"connection", "transfer-encoding", "keep-alive", "proxy-authenticate", "proxy-authorization", "te", "trailers", "upgrade"}
+    }
+
+    async def close_upstream():
+        await upstream.aclose()
+        await client.aclose()
+
+    return StreamingResponse(
+        upstream.aiter_raw(),
+        status_code=upstream.status_code,
+        headers=response_headers,
+        background=BackgroundTask(close_upstream),
+    )
 
 @app.get("/health")
 async def health():
@@ -471,7 +599,7 @@ async def run_agent_endpoint(
                     "After all conflicts are resolved, continue with the user's actual request below.\n\n"
                     f"USER REQUEST:\n{prompt}"
                 )
-            reply = await run_codex(workspace, prompt)
+            reply = await run_codex(workspace, prompt, data.telegram_user_id)
 
             await run_command(["git", "add", "-N", "--", "."], workspace, timeout=30)
             _, status, _ = await run_command(["git", "status", "--short"], workspace, timeout=30)
