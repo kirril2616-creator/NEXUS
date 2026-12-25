@@ -39,6 +39,36 @@ main{max-width:1440px;margin:auto;padding:26px 28px 54px;opacity:0;transform:tra
 @media(max-width:950px){main{padding:20px 16px 40px}.shell{grid-template-columns:1fr}.sidebar{position:static;padding:8px}.nav-label,.side-foot{display:none}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;flex:0 0 auto}.nav button .nav-icon{display:none}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media(max-width:650px){main{padding:15px 11px 32px}.header{margin-bottom:17px}.brand-name{font-size:12px}.session{font-size:8px}.page-head{align-items:flex-start;flex-direction:column}.page-head h1{font-size:22px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.system-grid,.user-layout{grid-template-columns:1fr}.user-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:310px}.messages{max-height:none}.maintenance-box{align-items:flex-start;flex-direction:column}.stat-value{font-size:22px}.panel{padding:14px}}
 @media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.boot{display:none!important}main{opacity:1;transform:none}}
+
+/* Responsive overflow guard: the admin workspace must never pan sideways. */
+html,body{width:100%;max-width:100%;overflow-x:clip}
+body{overscroll-behavior-x:none}
+main,.shell,.content,.page,.panel,.sidebar{min-width:0;max-width:100%}
+main{width:100%;overflow-x:clip}
+.shell{width:100%;grid-template-columns:minmax(0,218px) minmax(0,1fr)}
+.grid2,.system-grid,.user-layout{min-width:0}
+.grid2>* ,.system-grid>*,.user-layout>*{min-width:0}
+.panel-head,.provider,.event,.maintenance-box{min-width:0}
+.panel-title,.panel-meta,.provider-name,.provider-meta,.event-meta,.event-level{overflow-wrap:anywhere;word-break:break-word}
+.field{max-width:100%}
+@media(max-width:950px){
+ .shell{grid-template-columns:minmax(0,1fr)}
+ .nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));overflow:visible}
+ .nav button{min-width:0;white-space:normal;overflow-wrap:anywhere}
+}
+@media(max-width:650px){
+ main{padding-left:11px;padding-right:11px}
+ .header{min-width:0;flex-wrap:wrap}
+ .header-right{min-width:0}
+ .session{white-space:normal}
+ .nav{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .nav button{justify-content:flex-start}
+ .panel-head{flex-wrap:wrap;align-items:flex-start}
+ .event-tools{max-width:100%;min-width:0}
+ .event-tools .field{width:min(100%,190px)}
+ .user-list{grid-template-columns:minmax(0,1fr)}
+}
+
 </style></head>
 <body>
 <div class="boot" id="boot" aria-hidden="true"><div class="boot-grid"></div><div class="boot-vignette"></div><div class="boot-core"><div class="boot-symbol">N</div><div class="boot-title">NEXUS</div><div class="boot-sub">CONTROL CENTER / 001</div><div class="boot-code"><span>SYS.AUTH // VERIFY ADMIN SESSION<br>CORE.LOAD // MODULES 04 / 04<br>SECURE.CHANNEL // ESTABLISHED</span></div><div class="boot-progress"><i></i></div><div class="boot-status"></div></div><div class="boot-noise"></div><div class="boot-flash"></div></div>
