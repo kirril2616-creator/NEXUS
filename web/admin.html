@@ -1,87 +1,75 @@
 <!doctype html>
 <html lang="ru">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="theme-color" content="#080808"><title>NEXUS · Admin</title>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#000000"><title>NEXUS · Control Center</title>
 <script src="https://telegram.org/js/telegram-web-app.js"></script>
 <style>
-:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#080808;color:#f5f5f5}
-*{box-sizing:border-box}body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 50% -20%,#242424 0,transparent 55%),#080808}
-main{max-width:1120px;margin:auto;padding:26px 18px 60px}.top{display:flex;justify-content:space-between;align-items:center;gap:12px;margin-bottom:22px}
-h1{font-size:22px;letter-spacing:.12em;margin:0}.sub{color:#888;font-size:13px;margin-top:7px}
-.pill{border:1px solid #333;border-radius:99px;padding:7px 11px;color:#bbb;font-size:11px;letter-spacing:.08em;white-space:nowrap}
-h2{font-size:12px;letter-spacing:.13em;color:#aaa;margin:0 0 14px}
-.panel{background:#101010;border:1px solid #242424;border-radius:17px;padding:16px;min-width:0}
-.dashboard{display:grid;gap:14px;margin-bottom:14px}.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px}
-.stat{background:#151515;border:1px solid #282828;border-radius:13px;padding:13px;min-width:0}.stat-label{font-size:10px;color:#888;letter-spacing:.08em}.stat-value{font-size:23px;font-weight:650;margin-top:7px;overflow-wrap:anywhere}.stat-note{font-size:10px;color:#777;margin-top:4px}
-.admin-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}.maintenance{display:flex;justify-content:space-between;align-items:center;gap:16px}
-.status{font-size:12px;color:#aaa;display:flex;align-items:center;gap:7px}.dot{width:8px;height:8px;border-radius:50%;background:#777;display:inline-block}.dot.online{background:#eee}.dot.warning{background:#aaa}
-button,input,select{background:#171717;color:#eee;border:1px solid #333;border-radius:10px;padding:10px 12px;font:inherit}
-button{cursor:pointer}button:disabled{opacity:.45;cursor:default}.danger{border-color:#6b4545;background:#241515}.primary{background:#eee;color:#111;border-color:#eee;font-weight:650}
-.controls{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.provider-list,.events{display:grid;gap:8px}
-.provider,.event{background:#151515;border:1px solid #292929;border-radius:11px;padding:11px;display:flex;justify-content:space-between;align-items:center;gap:10px}
-.provider-name{font-size:13px}.provider-meta,.event-meta{font-size:10px;color:#888;margin-top:4px}.provider-status{font-size:10px;color:#aaa;text-align:right}
-.layout{display:grid;grid-template-columns:minmax(210px,280px) 1fr;gap:14px;margin-top:14px}
-.users{display:grid;gap:8px}.user{width:100%;text-align:left;background:#151515;color:#eee;border:1px solid #292929;border-radius:12px;padding:12px;cursor:pointer}
-.user.active{border-color:#eee;background:#202020}.uid{font-size:12px;color:#aaa;overflow-wrap:anywhere}.meta{font-size:11px;color:#777;margin-top:6px}
-.messages{display:grid;gap:9px;max-height:65vh;overflow:auto}.msg{border:1px solid #262626;background:#151515;border-radius:12px;padding:11px 12px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:14px;line-height:1.5}
-.msg.user{border-color:#444}.role{font-size:10px;color:#999;letter-spacing:.12em;margin-bottom:6px}.time{font-size:10px;color:#666;margin-top:7px}
-.empty{color:#777;font-size:12px;padding:12px 0}.notice{color:#777;font-size:10px;line-height:1.6;margin-top:18px}
-@media(max-width:850px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
-@media(max-width:650px){main{padding:20px 12px 45px}.admin-grid,.layout{grid-template-columns:1fr}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.maintenance{align-items:flex-start;flex-direction:column}.messages{max-height:none}.users{grid-template-columns:1fr 1fr}.stat-value{font-size:20px}}
-
-:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#000;color:#f5f5f5}
-html,body{background:#000!important}
-.admin-boot{position:fixed;z-index:9999;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:15px;background:#000;opacity:1;visibility:visible;pointer-events:none;animation:admin-boot-out .55s 1.35s ease forwards}
-.admin-boot-label{font:600 10px/1.4 Inter,system-ui,sans-serif;letter-spacing:.28em;color:#eee;opacity:0;animation:admin-boot-text .45s .22s ease forwards}
-.admin-boot-track{width:min(210px,55vw);height:1px;background:#ffffff18;overflow:hidden}
-.admin-boot-track span{display:block;width:100%;height:100%;background:#eee;transform:scaleX(0);transform-origin:left;animation:admin-boot-line .95s .35s cubic-bezier(.2,.7,.25,1) forwards}
-.admin-boot-sub{font:500 8px/1.4 ui-monospace,monospace;letter-spacing:.2em;color:#666;opacity:0;animation:admin-boot-text .4s .48s ease forwards}
-@keyframes admin-boot-text{to{opacity:1}}
-@keyframes admin-boot-line{to{transform:scaleX(1)}}
-@keyframes admin-boot-out{to{opacity:0;visibility:hidden}}
-body.admin-booting main{opacity:0;transform:translateY(8px)}
-main{transition:opacity .55s ease,transform .55s cubic-bezier(.2,.7,.25,1)}
-body.admin-ready main{opacity:1;transform:none}
-body.admin-ready .top{animation:admin-section-in .48s .02s both}
-body.admin-ready .dashboard{animation:admin-section-in .5s .12s both}
-body.admin-ready .layout{animation:admin-section-in .5s .24s both}
-.stat,.panel{background:#080808;border-color:#202020}
-.stat{background:#090909}
-.panel{background:#050505}
-@keyframes admin-section-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
-@media(prefers-reduced-motion:reduce){.admin-boot{display:none!important}body.admin-booting main{opacity:1;transform:none}main,.top,.dashboard,.layout{animation:none!important;transition:none!important}}
+:root{color-scheme:dark;font-family:Inter,-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;background:#000;color:#f3f3f3;--bg:#000;--panel:#080808;--panel2:#0d0d0d;--line:#202020;--muted:#777;--soft:#aaa;--white:#f5f5f5}
+*{box-sizing:border-box}html,body{margin:0;min-height:100%;background:#000}body{min-height:100vh;overflow-x:hidden}button,input,select{font:inherit}button{cursor:pointer}
+.boot{position:fixed;inset:0;z-index:10000;display:grid;place-items:center;background:#000;overflow:hidden;transition:opacity .7s ease,visibility .7s ease}
+.boot.done{opacity:0;visibility:hidden}.boot-grid{position:absolute;inset:-40%;opacity:.13;background-image:linear-gradient(#fff 1px,transparent 1px),linear-gradient(90deg,#fff 1px,transparent 1px);background-size:48px 48px;transform:perspective(500px) rotateX(62deg) scale(1.5);mask-image:radial-gradient(ellipse,#000,transparent 68%);animation:grid-drift 6s linear infinite}
+.boot-vignette{position:absolute;inset:0;background:radial-gradient(ellipse at center,transparent 15%,#000 76%)}
+.boot-core{position:relative;width:min(84vw,390px);display:flex;align-items:center;flex-direction:column;text-align:center}
+.boot-symbol{width:76px;height:76px;border:1px solid #555;display:grid;place-items:center;font-size:38px;font-weight:200;letter-spacing:-.12em;position:relative;opacity:0;animation:boot-in .8s .25s ease forwards}
+.boot-symbol:before,.boot-symbol:after{content:"";position:absolute;inset:-9px;border:1px solid #ffffff30;animation:boot-ring 3s linear infinite}
+.boot-symbol:after{inset:-17px;border-color:#ffffff12;animation-direction:reverse}
+.boot-title{font-size:17px;letter-spacing:.42em;margin:29px 0 0 7px;opacity:0;animation:boot-in .6s .7s ease forwards}
+.boot-sub{font:10px ui-monospace,monospace;color:#777;letter-spacing:.2em;margin-top:10px;opacity:0;animation:boot-in .5s 1s ease forwards}
+.boot-code{height:45px;margin-top:35px;color:#555;font:9px/1.8 ui-monospace,monospace;letter-spacing:.08em;overflow:hidden;text-align:left;width:100%;opacity:0;animation:boot-in .5s 1.15s ease forwards}
+.boot-code span{display:block;white-space:nowrap;animation:code-scroll 1.4s steps(2,end) infinite}
+.boot-progress{width:100%;height:1px;background:#222;margin-top:17px;overflow:hidden}
+.boot-progress i{display:block;width:100%;height:100%;background:#eee;transform:scaleX(0);transform-origin:left;animation:boot-progress 5.65s .2s cubic-bezier(.2,.7,.2,1) forwards}
+.boot-status{font:9px ui-monospace,monospace;color:#888;letter-spacing:.17em;margin-top:12px;min-height:14px}
+.boot-status:after{content:"";animation:boot-status 5.6s steps(1,end) .2s both}
+.boot-noise{position:absolute;inset:0;opacity:0;pointer-events:none;background:repeating-linear-gradient(0deg,#fff0 0 3px,#ffffff0b 4px,#fff0 5px);mix-blend-mode:screen;animation:boot-noise .9s 1.7s steps(2,end) 2}
+.boot-flash{position:absolute;inset:0;background:#fff;opacity:0;animation:boot-flash .18s 5.55s ease-out}
+@keyframes boot-in{to{opacity:1}}@keyframes boot-ring{to{transform:rotate(360deg)}}@keyframes grid-drift{to{transform:perspective(500px) rotateX(62deg) scale(1.5) translateY(48px)}}@keyframes code-scroll{to{transform:translateY(-22px)}}@keyframes boot-progress{to{transform:scaleX(1)}}@keyframes boot-status{0%{content:"ESTABLISHING SECURE CHANNEL"}35%{content:"LOADING CONTROL MODULES"}70%{content:"VERIFYING ADMIN SESSION"}100%{content:"ACCESS GRANTED"}}@keyframes boot-noise{0%,100%{opacity:0;transform:translateX(0)}20%,60%{opacity:.65;transform:translateX(-3px)}40%,80%{opacity:.25;transform:translateX(3px)}}@keyframes boot-flash{0%{opacity:0}30%{opacity:.1}100%{opacity:0}}
+main{max-width:1440px;margin:auto;padding:26px 28px 54px;opacity:0;transform:translateY(12px);transition:opacity .65s ease,transform .65s ease}body.ready main{opacity:1;transform:none}
+.header{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:25px}.brand{display:flex;align-items:center;gap:13px}.brand-mark{width:38px;height:38px;border:1px solid #555;display:grid;place-items:center;font-size:21px;font-weight:250}.brand-name{font-size:14px;letter-spacing:.25em}.brand-sub{font:9px ui-monospace,monospace;color:#777;letter-spacing:.17em;margin-top:5px}.header-right{display:flex;align-items:center;gap:10px}.session{border:1px solid #252525;border-radius:99px;padding:8px 12px;font:9px ui-monospace,monospace;letter-spacing:.13em;color:#aaa}.session:before{content:"";display:inline-block;width:6px;height:6px;border-radius:50%;background:#eee;margin-right:8px;vertical-align:1px;box-shadow:0 0 8px #fff8}
+.shell{display:grid;grid-template-columns:218px minmax(0,1fr);gap:18px}.sidebar{border:1px solid var(--line);background:#050505;padding:13px;border-radius:4px;align-self:start;position:sticky;top:14px}.nav-label{font:9px ui-monospace,monospace;color:#555;letter-spacing:.2em;padding:9px 10px 12px}.nav{display:grid;gap:5px}.nav button{border:1px solid transparent;background:transparent;color:#888;text-align:left;padding:12px 11px;border-radius:3px;font-size:12px;display:flex;align-items:center;gap:11px;transition:.2s}.nav button:hover{background:#101010;color:#ddd}.nav button.active{background:#151515;border-color:#303030;color:#fff}.nav-icon{width:16px;text-align:center;color:#aaa;font-size:14px}.side-foot{border-top:1px solid #1c1c1c;margin-top:18px;padding:14px 10px 4px;font:9px/1.8 ui-monospace,monospace;color:#555}
+.content{min-width:0}.page{display:none;animation:page-in .35s ease}.page.active{display:block}@keyframes page-in{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+.page-head{display:flex;justify-content:space-between;align-items:flex-end;gap:14px;margin:3px 0 19px}.eyebrow{font:9px ui-monospace,monospace;letter-spacing:.2em;color:#777;margin-bottom:8px}.page-head h1{font-size:25px;letter-spacing:.05em;font-weight:500;margin:0}.page-desc{font-size:11px;color:#777;margin-top:7px}.actions{display:flex;gap:8px;flex-wrap:wrap}
+.btn{border:1px solid #303030;background:#0b0b0b;color:#ddd;border-radius:3px;padding:10px 13px;font-size:11px;transition:background .2s,border .2s}.btn:hover{background:#191919;border-color:#555}.btn.primary{background:#eee;color:#080808;border-color:#eee;font-weight:650}.btn.danger{border-color:#493333;color:#e2caca}.btn:disabled{opacity:.4;cursor:default}
+.stats{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:9px;margin-bottom:13px}.stat,.panel{background:var(--panel);border:1px solid var(--line);border-radius:3px}.stat{padding:15px;min-width:0;position:relative;overflow:hidden}.stat:after{content:"";position:absolute;left:0;bottom:0;width:28px;height:1px;background:#aaa}.stat-label{font:9px ui-monospace,monospace;color:#777;letter-spacing:.13em}.stat-value{font-size:25px;font-weight:500;margin-top:11px;overflow-wrap:anywhere}.stat-note{font-size:10px;color:#666;margin-top:5px}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:12px}.panel{padding:17px;min-width:0}.panel-head{display:flex;justify-content:space-between;align-items:center;gap:10px;margin-bottom:14px}.panel-title{font:10px ui-monospace,monospace;letter-spacing:.16em;color:#aaa}.panel-meta{font:9px ui-monospace,monospace;color:#666}
+.status{font-size:11px;color:#aaa;display:flex;align-items:center;gap:8px}.dot{width:7px;height:7px;border-radius:50%;background:#777;display:inline-block}.dot.online{background:#eee;box-shadow:0 0 8px #fff6}.dot.warning{background:#aaa}.provider-list,.events{display:grid;gap:7px}.provider,.event{background:#0d0d0d;border:1px solid #202020;padding:11px;display:flex;justify-content:space-between;align-items:center;gap:12px}.provider-name{font-size:12px}.provider-meta,.event-meta{font-size:10px;color:#666;margin-top:5px}.provider-status{font:9px ui-monospace,monospace;color:#aaa;text-align:right}.maintenance-box{display:flex;justify-content:space-between;align-items:center;gap:12px}.muted{font-size:10px;color:#777;line-height:1.6;margin-top:7px}
+.toolbar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px}.field{min-width:0;background:#080808;border:1px solid #292929;color:#eee;border-radius:3px;padding:10px 11px;font-size:11px;outline:none}.field:focus{border-color:#777}.field.search{flex:1;min-width:180px}.field select{width:auto}.user-layout{display:grid;grid-template-columns:minmax(190px,.72fr) minmax(0,1.5fr);gap:12px}.user-list{display:grid;gap:6px;max-height:570px;overflow:auto}.user{width:100%;text-align:left;background:#0c0c0c;color:#eee;border:1px solid #222;padding:12px;border-radius:3px}.user:hover,.user.active{border-color:#777;background:#141414}.uid{font:10px ui-monospace,monospace;color:#bbb}.meta{font-size:10px;color:#666;margin-top:6px}.messages{display:grid;gap:8px;max-height:570px;overflow:auto}.msg{border:1px solid #242424;background:#0d0d0d;padding:12px;border-radius:3px;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55}.msg.user{border-color:#444}.role{font:9px ui-monospace,monospace;color:#888;letter-spacing:.13em;margin-bottom:7px}.time{font-size:9px;color:#555;margin-top:8px}
+.empty{color:#666;font-size:11px;padding:14px 0;line-height:1.6}.notice{color:#555;font-size:9px;line-height:1.7;margin-top:16px}.event{align-items:flex-start}.event-level{font:9px ui-monospace,monospace;color:#aaa;white-space:nowrap}.event-tools{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.system-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}.system-kv{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid #1d1d1d;font-size:11px}.system-kv:last-child{border-bottom:0}.system-kv span:first-child{color:#777}.system-kv span:last-child{color:#ddd;text-align:right;overflow-wrap:anywhere}
+@media(max-width:950px){main{padding:20px 16px 40px}.shell{grid-template-columns:1fr}.sidebar{position:static;padding:8px}.nav-label,.side-foot{display:none}.nav{display:flex;overflow:auto}.nav button{white-space:nowrap;flex:0 0 auto}.nav button .nav-icon{display:none}.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:650px){main{padding:15px 11px 32px}.header{margin-bottom:17px}.brand-name{font-size:12px}.session{font-size:8px}.page-head{align-items:flex-start;flex-direction:column}.page-head h1{font-size:22px}.stats{grid-template-columns:repeat(2,minmax(0,1fr))}.grid2,.system-grid,.user-layout{grid-template-columns:1fr}.user-list{grid-template-columns:repeat(2,minmax(0,1fr));max-height:310px}.messages{max-height:none}.maintenance-box{align-items:flex-start;flex-direction:column}.stat-value{font-size:22px}.panel{padding:14px}}
+@media(prefers-reduced-motion:reduce){*,*:before,*:after{animation-duration:.01ms!important;animation-iteration-count:1!important;transition-duration:.01ms!important}.boot{display:none!important}main{opacity:1;transform:none}}
 </style></head>
-<body><div class="admin-boot" aria-hidden="true"><div class="admin-boot-label">AUTHORIZATION VERIFIED</div><div class="admin-boot-track"><span></span></div><div class="admin-boot-sub">NEXUS CORE · ADMIN SESSION</div></div><main>
-<div class="top"><div><h1>NEXUS / ADMIN</h1><div class="sub">Центр управления и мониторинга</div></div><span class="pill">PRIVATE ACCESS</span></div>
-<section class="dashboard">
-<div class="stats" id="overviewCards">
-<div class="stat"><div class="stat-label">СОСТОЯНИЕ</div><div class="stat-value">…</div></div>
-<div class="stat"><div class="stat-label">ПОЛЬЗОВАТЕЛИ</div><div class="stat-value">…</div></div>
-<div class="stat"><div class="stat-label">СООБЩЕНИЯ</div><div class="stat-value">…</div></div>
-<div class="stat"><div class="stat-label">RAM</div><div class="stat-value">…</div></div>
-<div class="stat"><div class="stat-label">UPTIME</div><div class="stat-value">…</div></div>
-</div>
-<div class="admin-grid">
-<section class="panel"><h2>ТЕХНИЧЕСКОЕ ОБСЛУЖИВАНИЕ</h2>
-<div class="maintenance"><div><div id="maintenanceStatus" class="status"><span class="dot"></span>Загрузка статуса…</div><div class="provider-meta" id="maintenanceHint">Администратор сохраняет доступ к NEXUS.</div></div>
-<button id="maintenanceToggle" class="danger" type="button" disabled>Загрузка…</button></div>
+<body>
+<div class="boot" id="boot" aria-hidden="true"><div class="boot-grid"></div><div class="boot-vignette"></div><div class="boot-core"><div class="boot-symbol">N</div><div class="boot-title">NEXUS</div><div class="boot-sub">CONTROL CENTER / 001</div><div class="boot-code"><span>SYS.AUTH // VERIFY ADMIN SESSION<br>CORE.LOAD // MODULES 04 / 04<br>SECURE.CHANNEL // ESTABLISHED</span></div><div class="boot-progress"><i></i></div><div class="boot-status"></div></div><div class="boot-noise"></div><div class="boot-flash"></div></div>
+<main>
+<header class="header"><div class="brand"><div class="brand-mark">N</div><div><div class="brand-name">NEXUS</div><div class="brand-sub">CONTROL CENTER · ADMIN</div></div></div><div class="header-right"><span class="session">PRIVATE SESSION</span></div></header>
+<div class="shell">
+<aside class="sidebar"><div class="nav-label">WORKSPACE</div><nav class="nav">
+<button class="active" data-page="overview"><span class="nav-icon">◫</span>Обзор</button>
+<button data-page="users"><span class="nav-icon">◎</span>Пользователи</button>
+<button data-page="events"><span class="nav-icon">≋</span>Журнал событий</button>
+<button data-page="system"><span class="nav-icon">⌘</span>Система и AI</button>
+</nav><div class="side-foot">NEXUS CORE<br>AUTHORIZED ACCESS ONLY</div></aside>
+<div class="content">
+<section class="page active" id="page-overview"><div class="page-head"><div><div class="eyebrow">01 / OVERVIEW</div><h1>Панель управления</h1><div class="page-desc">Состояние NEXUS и ключевые показатели.</div></div><div class="actions"><button class="btn" id="refreshAll">↻ Обновить данные</button></div></div>
+<div class="stats" id="overviewCards"><div class="stat"><div class="stat-label">СОСТОЯНИЕ</div><div class="stat-value">…</div></div><div class="stat"><div class="stat-label">ПОЛЬЗОВАТЕЛИ</div><div class="stat-value">…</div></div><div class="stat"><div class="stat-label">СООБЩЕНИЯ</div><div class="stat-value">…</div></div><div class="stat"><div class="stat-label">RAM</div><div class="stat-value">…</div></div><div class="stat"><div class="stat-label">UPTIME</div><div class="stat-value">…</div></div></div>
+<div class="grid2"><section class="panel"><div class="panel-head"><div class="panel-title">СОСТОЯНИЕ AI-ПРОВАЙДЕРОВ</div><span class="panel-meta">API STATUS</span></div><div id="providers" class="provider-list"><div class="empty">Загрузка…</div></div></section>
+<section class="panel"><div class="panel-head"><div class="panel-title">АКТИВНОСТЬ ЗА 24 ЧАСА</div><span class="panel-meta">USAGE</span></div><div id="activitySummary" class="empty">Загрузка…</div><div id="systemDetails" class="muted"></div></section></div>
 </section>
-<section class="panel"><h2>СОСТОЯНИЕ AI-ПРОВАЙДЕРОВ</h2>
-<div class="controls"><button id="checkProviders" type="button">Проверить доступность</button></div>
-<div id="providers" class="provider-list"><div class="empty">Загрузка…</div></div>
+<section class="page" id="page-users"><div class="page-head"><div><div class="eyebrow">02 / PEOPLE</div><h1>Пользователи</h1><div class="page-desc">Поиск аккаунтов и просмотр сохранённой истории диалогов.</div></div><div class="actions"><button class="btn" id="exportUsers">Экспорт CSV</button></div></div>
+<div class="user-layout"><section class="panel"><div class="panel-head"><div class="panel-title">АККАУНТЫ</div><span class="panel-meta" id="userCount">0</span></div><div class="toolbar"><input class="field search" id="userSearch" type="search" placeholder="Поиск по Telegram ID"></div><div id="users" class="user-list"><div class="empty">Загрузка…</div></div></section>
+<section class="panel"><div class="panel-head"><div class="panel-title" id="historyTitle">ИСТОРИЯ ДИАЛОГА</div><span class="panel-meta" id="selectedUserLabel">NO USER SELECTED</span></div><div class="toolbar"><select class="field" id="provider"><option value="gemini">Gemini</option><option value="mistral">Mistral</option><option value="groq">Groq</option><option value="vaaya">Vaaya</option></select><button class="btn" id="refreshHistory">Обновить</button></div><div id="messages" class="messages"><div class="empty">Выбери пользователя слева.</div></div></section></div>
 </section>
-</div>
-<div class="admin-grid">
-<section class="panel"><h2>СИСТЕМНЫЕ СОБЫТИЯ</h2><div id="events" class="events"><div class="empty">Загрузка…</div></div></section>
-<section class="panel"><h2>АКТИВНОСТЬ ЗА 24 ЧАСА</h2><div id="activitySummary" class="empty">Загрузка…</div><div class="provider-meta" id="systemDetails"></div></section>
-</div>
+<section class="page" id="page-events"><div class="page-head"><div><div class="eyebrow">03 / AUDIT</div><h1>Журнал событий</h1><div class="page-desc">Системные события и административная активность.</div></div><div class="actions"><button class="btn" id="exportEvents">Экспорт CSV</button><button class="btn" id="refreshEvents">↻ Обновить</button></div></div>
+<section class="panel"><div class="panel-head"><div class="panel-title">EVENT STREAM</div><div class="event-tools"><input class="field" id="eventSearch" type="search" placeholder="Фильтр событий"><span class="panel-meta" id="eventCount">0</span></div></div><div id="events" class="events"><div class="empty">Загрузка…</div></div></section>
 </section>
-<div class="layout">
-<section class="panel"><h2>ПОЛЬЗОВАТЕЛИ</h2><div class="controls"><input id="userSearch" type="search" placeholder="Поиск по Telegram ID" style="width:100%"></div><div id="users" class="users"><div class="empty">Загрузка…</div></div></section>
-<section class="panel"><h2 id="historyTitle">ИСТОРИЯ ДИАЛОГА</h2>
-<div class="controls"><select id="provider"><option value="gemini">Gemini</option><option value="mistral">Mistral</option><option value="groq">Groq</option><option value="vaaya">Vaaya</option></select><button id="refresh" type="button">Обновить</button></div>
-<div id="messages" class="messages"><div class="empty">Выбери пользователя слева.</div></div></section>
-</div>
-<p class="notice">Доступ к панели и API проверяется на сервере по Telegram ID. Здесь отображаются сохранённые текстовые диалоги Mini App. Перед просмотром переписки пользователь должен знать о таком доступе и согласиться. Проверка провайдеров подтверждает доступность API endpoint, но не гарантирует успешность каждой генерации.</p>
-</main><script src="/admin.js"></script></body></html>
+<section class="page" id="page-system"><div class="page-head"><div><div class="eyebrow">04 / SYSTEM</div><h1>Система и AI</h1><div class="page-desc">Проверка подключений и управление доступностью NEXUS.</div></div></div>
+<div class="system-grid"><section class="panel"><div class="panel-head"><div class="panel-title">ТЕХНИЧЕСКОЕ ОБСЛУЖИВАНИЕ</div><span class="panel-meta">ACCESS CONTROL</span></div><div class="maintenance-box"><div><div id="maintenanceStatus" class="status"><span class="dot"></span>Загрузка статуса…</div><div class="muted" id="maintenanceHint">Администратор сохраняет доступ к NEXUS.</div></div><button id="maintenanceToggle" class="btn danger" type="button" disabled>Загрузка…</button></div></section>
+<section class="panel"><div class="panel-head"><div class="panel-title">ПРОВЕРКА AI API</div><span class="panel-meta">DIAGNOSTICS</span></div><div class="muted" style="margin:0 0 12px">Проверяет доступность API-провайдеров и время ответа.</div><button id="checkProviders" class="btn primary" type="button">Запустить проверку</button><div id="providerChecks" class="provider-list" style="margin-top:12px"><div class="empty">Проверка ещё не запускалась.</div></div></section></div>
+<section class="panel" style="margin-top:12px"><div class="panel-head"><div class="panel-title">СИСТЕМНЫЕ ПОКАЗАТЕЛИ</div><span class="panel-meta">PROCESS TELEMETRY</span></div><div id="systemMetrics"><div class="empty">Загрузка…</div></div></section>
+</section>
+<p class="notice">Доступ к панели и API проверяется на сервере по Telegram ID. История диалогов содержит пользовательские сообщения и доступна только администратору. Проверка API показывает доступность endpoint, но не гарантирует успешность каждой генерации. Управление блокировками пользователей не добавлено: для него пока нет серверного механизма с безопасной проверкой прав.</p>
+</div></div></main>
+<script src="/admin.js"></script>
+</body></html>
