@@ -120,7 +120,7 @@ async def ensure_codex_identity(user_id: int, root: Path):
     return account, tenant_home
 
 
-def prepare_codex_config(tenant_home: Path, user_id: int) -> tuple[dict[str, str], str]:
+def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict[str, str], str]:
     if not XINGCHI_API_KEY:
         raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
     tenant_home.mkdir(parents=True, exist_ok=True)
@@ -156,12 +156,16 @@ def prepare_codex_config(tenant_home: Path, user_id: int) -> tuple[dict[str, str
     config_path = tenant_home / "config.toml"
     config_path.write_text("\n".join(config), encoding="utf-8")
     config_path.chmod(0o600)
+    os.chown(config_path, account.pw_uid, account.pw_gid)
+    private_tmp = tenant_home / "tmp"
+    private_tmp.mkdir(mode=0o700, exist_ok=True)
+    os.chown(private_tmp, account.pw_uid, account.pw_gid)
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": str(tenant_home),
         "CODEX_HOME": str(tenant_home),
         "CI": "1",
-        "TMPDIR": "/tmp",
+        "TMPDIR": str(private_tmp),
         "LANG": "C.UTF-8",
     }
     return env, proxy_token
@@ -259,7 +263,7 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         raise HTTPException(status_code=503, detail="Codex CLI is not installed on the worker")
 
     account, tenant_home = await ensure_codex_identity(user_id, root)
-    env, proxy_token = prepare_codex_config(tenant_home, user_id)
+    env, proxy_token = prepare_codex_config(tenant_home, user_id, account)
     command = [
         "setpriv",
         f"--reuid={account.pw_uid}",
