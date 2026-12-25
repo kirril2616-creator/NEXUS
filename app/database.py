@@ -99,6 +99,14 @@ async def connect(database_url: str) -> None:
             CREATE INDEX IF NOT EXISTS idx_nexus_admin_events_created
             ON nexus_admin_events (created_at DESC)
         """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_render_usage_estimate (
+                singleton BOOLEAN PRIMARY KEY DEFAULT TRUE CHECK (singleton),
+                month_start DATE NOT NULL,
+                accumulated_seconds DOUBLE PRECISION NOT NULL DEFAULT 0,
+                last_seen_at TIMESTAMPTZ NOT NULL
+            )
+        """)
 
 async def close() -> None:
     global _pool
@@ -397,6 +405,60 @@ async def list_admin_events(limit: int = 100) -> list[dict]:
         "telegram_user_id": row["telegram_user_id"],
         "created_at": row["created_at"].isoformat(),
     } for row in rows]
+
+
+async def record_render_usage_activity() -> None:
+    """Estimate this service's monthly active time from inbound requests and Render's 15-minute idle window."""
+    if _pool is None:
+        return
+    await _pool.execute("""
+        INSERT INTO nexus_render_usage_estimate
+            (singleton, month_start, accumulated_seconds, last_seen_at)
+        VALUES (
+            TRUE,
+            date_trunc('month', NOW() AT TIME ZONE 'UTC')::date,
+            0,
+            NOW()
+        )
+        ON CONFLICT (singleton) DO UPDATE SET
+            accumulated_seconds = CASE
+                WHEN nexus_render_usage_estimate.month_start = EXCLUDED.month_start
+                THEN nexus_render_usage_estimate.accumulated_seconds
+                     + LEAST(900.0, GREATEST(0.0,
+                         EXTRACT(EPOCH FROM (NOW() - nexus_render_usage_estimate.last_seen_at))))
+                ELSE 0.0
+            END,
+            month_start = EXCLUDED.month_start,
+            last_seen_at = NOW()
+    """)
+
+
+async def get_render_usage_estimate() -> dict:
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        SELECT month_start,
+               accumulated_seconds
+                 + LEAST(900.0, GREATEST(0.0,
+                     EXTRACT(EPOCH FROM (NOW() - last_seen_at)))) AS estimated_seconds,
+               last_seen_at
+        FROM nexus_render_usage_estimate
+        WHERE singleton = TRUE
+    """)
+    seconds = float(row["estimated_seconds"]) if row else 0.0
+    used_hours = seconds / 3600.0
+    limit_hours = 750.0
+    return {
+        "estimated": True,
+        "used_seconds": int(seconds),
+        "used_hours": round(used_hours, 2),
+        "limit_hours": limit_hours,
+        "remaining_hours": round(max(0.0, limit_hours - used_hours), 2),
+        "percent": round(min(100.0, used_hours / limit_hours * 100.0), 2),
+        "month_start": row["month_start"].isoformat() if row else None,
+        "updated_at": row["last_seen_at"].isoformat() if row else None,
+        "scope": "Оценка только сервиса NEXUS; лимит 750 часов общий для Workspace.",
+    }
 
 
 async def get_admin_overview() -> dict:
