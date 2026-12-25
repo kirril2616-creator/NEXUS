@@ -13,6 +13,7 @@ from pathlib import Path
 from fastapi import FastAPI, Header, HTTPException, Request, Depends
 
 from .agent import ask_nexus
+from .codex import ask_codex
 from . import database
 from .config import get_settings
 from .security import current_user
@@ -67,9 +68,8 @@ async def chat_handler(message: Message):
         return
     if not message.from_user or not message.text:
         return
-    bridge_configured = bool(settings.nexus_bridge_url and settings.nexus_bridge_token)
-    if not bridge_configured and not settings.gemini_api_key:
-        await message.answer("AI-провайдер не подключён. Проверь настройки сервера.")
+    if not settings.gemini_api_key:
+        await message.answer("Gemini для обычного AI-чата не подключён. Раздел Codex работает отдельно.")
         return
 
     user_id = message.from_user.id
@@ -92,10 +92,10 @@ async def chat_handler(message: Message):
         history[:] = history[-20:]
         await send_long_message(message, answer)
     except Exception:
-        logger.exception("Gemini request failed")
+        logger.exception("NEXUS Gemini request failed")
         if history and history[-1]["role"] == "user":
             history.pop()
-        await message.answer("Не получилось получить ответ от Gemini. Попробуй ещё раз чуть позже.")
+        await message.answer("Не получилось получить ответ от NEXUS AI. Попробуй ещё раз чуть позже.")
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
@@ -172,13 +172,75 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    provider = "xingchi-codex" if settings.nexus_bridge_url and settings.nexus_bridge_token else "gemini"
-    return {"reply": answer, "provider": provider}
+    return {"reply": answer, "provider": "gemini"}
+
+@app.get("/api/codex/status")
+async def codex_status(user: dict = Depends(current_user)):
+    import shutil
+    executable = settings.codex_cli_path or "codex"
+    installed = bool(shutil.which(executable) or Path(executable).is_file())
+    return {
+        "configured": bool(settings.xingchi_api_key and installed),
+        "api_key_configured": bool(settings.xingchi_api_key),
+        "cli_installed": installed,
+        "model": settings.codex_model,
+    }
+
+@app.get("/api/codex/history")
+async def codex_history(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    messages = await database.get_codex_history(user["id"], limit=100)
+    return {"messages": messages}
+
+@app.delete("/api/codex/history")
+async def clear_codex_history(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    await database.clear_codex_history(user["id"])
+    return {"ok": True}
+
+@app.post("/api/codex/chat")
+async def codex_chat(data: ChatRequest, user: dict = Depends(current_user)):
+    if not data.message.strip():
+        raise HTTPException(status_code=400, detail="Message is empty")
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    if not settings.xingchi_api_key:
+        raise HTTPException(status_code=503, detail="Codex is not configured on the NEXUS server")
+    previous = await database.get_codex_history(user["id"], limit=20)
+    conversation_history = previous + [{"role": "user", "text": data.message[:8000]}]
+    prompt = (
+        "Ты Codex, отдельный AI-раздел внутри NEXUS. Отвечай на русском языке, если пользователь не попросил другой язык. "
+        "Будь точным, полезным и честным. Можешь анализировать код и предлагать изменения, но работаешь в read-only sandbox: "
+        "не утверждай, что изменил файлы, выполнил команды или развернул приложение. "
+        "Учитывай историю этого отдельного Codex-чата.\n\n"
+        + "\n".join(
+            f"{'Пользователь' if item['role'] == 'user' else 'Codex'}: {item['text']}"
+            for item in conversation_history
+        )
+        + "\nCodex:"
+    )
+    try:
+        answer = await asyncio.to_thread(ask_codex, prompt)
+        await database.save_codex_exchange(user["id"], data.message[:8000], answer)
+    except Exception as exc:
+        logger.exception("Codex request failed")
+        raise HTTPException(
+            status_code=502,
+            detail=f"Codex request failed ({type(exc).__name__}): {str(exc)[:300]}",
+        ) from exc
+    return {"reply": answer, "model": settings.codex_model, "provider": "xingchi-codex"}
 
 @app.get("/health")
 async def health():
-    provider = "xingchi-codex" if settings.nexus_bridge_url and settings.nexus_bridge_token else "gemini"
-    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token), "ai_provider": provider}
+    return {
+        "status": "online",
+        "service": "NEXUS AI",
+        "bot_configured": bool(settings.telegram_bot_token),
+        "ai_provider": "gemini",
+        "codex_configured": bool(settings.xingchi_api_key),
+    }
 
 @app.post("/telegram/webhook")
 async def telegram_webhook(
