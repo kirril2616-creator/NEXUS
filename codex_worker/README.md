@@ -1,6 +1,6 @@
 # NEXUS Xingchi Codex Worker
 
-Internal coding-agent service used by the standalone **Codex** section inside the NEXUS Mini App. It runs the official Codex CLI against Xingchi's Responses API. The user-facing chat, navigation and history remain inside the main NEXUS app.
+Internal coding-agent service used by the standalone **Codex** section inside the NEXUS Mini App. It embeds the official Codex App Server through its JSON-RPC-over-stdio protocol and connects upstream to Xingchi's OpenAI Responses API. The user-facing chat, navigation and history remain inside the main NEXUS app.
 
 ## Existing Render worker
 
@@ -11,7 +11,7 @@ Use the existing Docker Web Service for this repository:
 - Health check path: `/health`
 - No persistent disk is required. Per-user workspace patches are stored in the shared PostgreSQL database.
 
-The Docker image installs Node.js 22 and Codex CLI `0.180.0`.
+The Docker image installs Node.js 22 and Codex CLI `0.180.0`. The worker drives it with `codex app-server --listen stdio://`, using the official JSON-RPC app-server protocol rather than `codex exec`.
 
 ## Worker environment variables
 
@@ -30,10 +30,11 @@ Optional:
 The worker writes the Xingchi provider settings to `CODEX_HOME/config.toml` with file permissions `0600`. It uses the official Codex CLI and the provider settings supplied by Xingchi:
 - Base URL: `https://api.xingchiapi.com/v1`
 - Wire API: `responses`
-- WebSockets enabled
+- Streaming: HTTPS/SSE
+- Responses WebSockets: disabled, matching Xingchi-compatible Codex provider configurations
 - Model: `gpt-6.3-astra`
 
-Each Telegram user receives an isolated clone of the configured repository branch. Codex runs with `--sandbox workspace-write`, so it can edit files in that isolated clone. A cumulative Git patch is saved to PostgreSQL after each task. It does not push commits or modify the deployed branch automatically. One global execution slot prevents overlapping Codex runs on the free worker instance.
+Each Telegram user receives an isolated clone of the configured repository branch. Codex App Server runs with `approvalPolicy=never` and the `workspace-write` sandbox, so it can edit files in that isolated clone without waiting for an interactive approval prompt. A cumulative Git patch is saved to PostgreSQL after each task. It does not push commits or modify the deployed branch automatically. One global execution slot prevents overlapping Codex runs on the free worker instance.
 
 ## Main NEXUS service
 
