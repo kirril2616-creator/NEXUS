@@ -31,6 +31,7 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
     <button class="active" data-view="assistant" type="button"><span class="nav-icon">✳</span><span>Диалог</span></button>
+    <button data-view="codex" type="button"><span class="nav-icon">⌘</span><span>Codex</span></button>
     <button data-view="image-studio" type="button"><span class="nav-icon">▧</span><span>Image Lab</span></button>
     <button data-view="games" type="button"><span class="nav-icon">⌁</span><span>Games</span></button>\n    <button data-view="calendar" type="button"><span class="nav-icon">▦</span><span>Календарь</span></button>
     <button data-view="tasks" type="button"><span class="nav-icon">☷</span><span>Задачи</span></button>
@@ -69,12 +70,29 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
             <button class="model-choice" type="button" data-vaaya-model="openai/gpt-oss-120b:free"><span class="model-choice-icon">O</span><span><b>GPT-OSS 120B</b><small>Модель OpenAI</small></span><i>✓</i></button>
             <button class="model-choice" type="button" data-vaaya-model="google/gemma-4-26b-a4b-it:free"><span class="model-choice-icon">G</span><span><b>Gemma 4 26B</b><small>Модель Google</small></span><i>✓</i></button>
           </div>
-          <button class="model-choice" type="button" data-provider="codex"><span class="model-choice-icon">⌘</span><span><b>Coding Agent</b><small>Работа с кодом и файлами проекта</small></span><i>✓</i></button>
           <div class="model-picker-foot">История диалогов у каждой модели отдельная</div>
         </div>
         <div class="model-status-line"><span id="modelStatus">● ONLINE</span><span>Ответы сохраняются автоматически</span></div>
         <div id="chatMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark">N</div><h2>На связи.</h2><p>Напиши сообщение, чтобы начать диалог.</p></div></div>
         <div class="chat-bottom"><div class="suggestions"><button class="suggestion">Объясни сложную тему</button><button class="suggestion">Помоги с идеей</button><button class="suggestion">Составь план</button></div><div id="imagePreview" class="image-preview" aria-live="polite"></div><form id="chatForm" class="chat-compose"><button id="attachImage" class="attach-button" type="button" aria-label="Прикрепить фото" title="Прикрепить фото">＋</button><input id="imageInput" type="file" accept="image/jpeg,image/png,image/webp" multiple hidden><button id="webSearchButton" class="web-search-button" type="button" aria-label="Включить поиск в интернете" aria-pressed="false" title="Поиск в интернете">⌕</button><button id="autoSpeechButton" class="auto-speech-button" type="button" aria-label="Включить автоозвучку" aria-pressed="false" title="Автоозвучка выключена">◖))</button><input id="chatInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Напиши сообщение..." maxlength="8000"><button id="sendMessage" type="submit" aria-label="Отправить">↑</button></form><div class="chat-disclaimer">JPG, PNG или WebP · до 3 фото · Ответы ИИ могут содержать ошибки</div></div>
+      </section>
+
+      <section class="view chat-view codex-view" id="view-codex">
+        <div class="chat-header">
+          <button id="codexBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer">☰</button>
+          <div class="chat-title"><span class="chat-title-kicker">NEXUS / CODEX WORKSPACE</span><b>Codex</b><small>Отдельный проектный агент · Xingchi</small></div>
+          <div class="chat-header-actions">
+            <span class="codex-model-label"><i></i> GPT-6.3 ASTRA</span>
+            <button id="clearCodexChat" class="clear-button" type="button" aria-label="Очистить историю Codex" title="Очистить историю Codex">↻</button>
+          </div>
+        </div>
+        <div class="model-status-line"><span id="codexStatus">● CODEX WORKSPACE</span><span>Изолированная история и рабочая копия проекта</span></div>
+        <div id="codexMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark codex-welcome-mark">⌘</div><h2>Codex готов.</h2><p>Задавай задачи по NEXUS. Codex работает в отдельной копии репозитория.</p></div></div>
+        <div class="chat-bottom">
+          <div class="suggestions codex-suggestions"><button class="suggestion" type="button">Изучи структуру проекта NEXUS</button><button class="suggestion" type="button">Проверь проект на ошибки</button><button class="suggestion" type="button">Предложи улучшения интерфейса</button></div>
+          <form id="codexForm" class="chat-compose codex-compose"><input id="codexInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Опиши задачу для Codex..." maxlength="10000"><button id="codexSend" type="submit" aria-label="Отправить задачу">↑</button></form>
+          <div class="chat-disclaimer">Codex работает отдельно от основного AI-чата · Изменения сохраняются в его рабочей копии</div>
+        </div>
       </section>
 
       <section class="view voice-view" id="view-voice">
