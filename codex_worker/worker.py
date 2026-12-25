@@ -144,15 +144,22 @@ async def restore_saved_patch(user_id: int, path: Path) -> None:
         "SELECT patch FROM nexus_codex_workspaces WHERE telegram_user_id = $1", user_id
     )
     if patch:
+        # The base branch may have advanced since this user's patch was saved.
+        # A three-way apply lets Git merge non-overlapping changes instead of
+        # rejecting a patch merely because a path now exists in the base branch.
         proc = await asyncio.create_subprocess_exec(
-            "git", "apply", "--binary", "--whitespace=nowarn", "-",
+            "git", "apply", "--3way", "--binary", "--whitespace=nowarn", "-",
             cwd=str(path), stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
         )
         _, error = await proc.communicate(input=bytes(patch))
         if proc.returncode:
-            log.error("Saved workspace patch could not be restored: %s", error.decode(errors="replace")[-1000:])
-            raise HTTPException(status_code=409, detail="Saved Codex workspace conflicts with the configured base branch")
+            detail = error.decode(errors="replace")[-1500:]
+            log.error("Saved workspace patch could not be merged with base branch: %s", detail)
+            raise HTTPException(
+                status_code=409,
+                detail="Saved Codex changes conflict with newer files in the base branch. The saved changes are preserved; resolve the conflict before continuing.",
+            )
 
 
 async def ensure_workspace(user_id: int, path: Path) -> None:
