@@ -183,8 +183,17 @@ async def ensure_workspace(user_id: int, path: Path) -> list[str]:
         if code:
             log.error("git clone failed: %s %s", out[-500:], err[-500:])
             raise HTTPException(status_code=502, detail="Не удалось клонировать рабочую копию NEXUS.")
-        return await restore_saved_patch(user_id, path)
-    return []
+        await restore_saved_patch(user_id, path)
+
+    # A previous request may have left an unresolved merge in the persistent
+    # workspace. Detect it on every request, not only immediately after clone.
+    code, conflicts, err = await run_command(
+        ["git", "diff", "--name-only", "--diff-filter=U"], path, timeout=30
+    )
+    if code:
+        log.error("Could not inspect workspace merge state: %s", err[-500:])
+        raise HTTPException(status_code=500, detail="Не удалось проверить состояние рабочей копии Codex.")
+    return [line.strip() for line in conflicts.splitlines() if line.strip()]
 
 
 async def run_codex(root: Path, prompt: str) -> str:
