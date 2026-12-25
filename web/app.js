@@ -900,8 +900,14 @@ async function loadCodexStatus(){
   try{
     const response=await fetch("/api/codex/status",{headers:{"X-Telegram-Init-Data":initData}});
     const data=await response.json();
-    $("codexStatus").textContent=response.ok&&data.configured?"● XINGCHI · ONLINE":"● CODEX WORKER OFFLINE";
-  }catch{$("codexStatus").textContent="● CODEX STATUS UNAVAILABLE"}
+    if(response.ok&&data.configured){
+      $("codexStatus").textContent="● XINGCHI · ONLINE";
+      $("codexStatus").title=data.message||"Codex готов к работе";
+    }else{
+      $("codexStatus").textContent="● CODEX NEEDS SETUP";
+      $("codexStatus").title=data.message||"Проверь настройки Codex Worker";
+    }
+  }catch{$("codexStatus").textContent="● CODEX STATUS UNAVAILABLE";$("codexStatus").title="Не удалось получить статус Codex Worker"}
 }
 async function sendCodexWorkspaceMessage(value){
   const message=value.trim();if(!message)return;
