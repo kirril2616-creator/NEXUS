@@ -391,6 +391,29 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
             if pending_events is not None and "method" in message:
                 pending_events.append(message)
 
+    async def stop_process() -> None:
+        """Best-effort cleanup that must never hide the original Codex error."""
+        if process is None or process.returncode is not None:
+            return
+        try:
+            if process.stdin and not process.stdin.is_closing():
+                process.stdin.close()
+        except Exception:
+            pass
+        try:
+            await asyncio.wait_for(process.wait(), timeout=3)
+            return
+        except asyncio.TimeoutError:
+            pass
+        try:
+            process.kill()
+        except (ProcessLookupError, PermissionError) as exc:
+            log.warning("Could not signal Codex App Server during cleanup: %s", exc)
+        try:
+            await asyncio.wait_for(process.wait(), timeout=3)
+        except (asyncio.TimeoutError, PermissionError) as exc:
+            log.warning("Codex App Server did not exit during cleanup: %s", exc)
+
     try:
         process = await asyncio.create_subprocess_exec(
             *command,
@@ -511,24 +534,16 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         return answer.strip()
 
     except asyncio.TimeoutError as exc:
-        if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+        await stop_process()
         raise HTTPException(status_code=504, detail="Codex превысил лимит времени.") from exc
     except HTTPException:
-        if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+        await stop_process()
         raise
     except OSError as exc:
-        if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+        await stop_process()
         raise HTTPException(status_code=502, detail="Не удалось запустить Codex App Server.") from exc
     except Exception as exc:
-        if process and process.returncode is None:
-            process.kill()
-            await process.wait()
+        await stop_process()
         detail = str(exc)
         for secret in (XINGCHI_API_KEY, TOKEN, DATABASE_URL):
             if secret:
