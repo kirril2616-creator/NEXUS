@@ -28,7 +28,16 @@ function switchPage(name){
  if(name==="system")renderSystemMetrics();
 }
 document.querySelectorAll("[data-page]").forEach(button=>button.addEventListener("click",()=>switchPage(button.dataset.page)));
+function renderRenderUsage(info){
+ const used=Number(info?.used_hours||0),limit=Number(info?.limit_hours||750),remaining=Number(info?.remaining_hours??Math.max(0,limit-used));
+ $("renderUsageValue").textContent=used.toFixed(2)+" / "+limit.toFixed(0)+" ч";
+ $("renderUsageFill").style.width=Math.min(100,Math.max(0,Number(info?.percent||0)))+"%";
+ $("renderUsageUsed").textContent="Расход NEXUS: "+used.toFixed(2)+" ч";
+ $("renderUsageRemaining").textContent="Расчётный остаток лимита: "+remaining.toFixed(2)+" ч";
+ $("renderUsageNote").textContent=(info?.scope||"Оценка только сервиса NEXUS; лимит общий для Workspace.")+" Данные приблизительные: Render не предоставляет официальный счётчик Free Instance Hours через публичный API.";
+}
 function renderOverview(data){
+ renderRenderUsage(data.render_usage);
  const cards=[
  ["СОСТОЯНИЕ",data.maintenance?.enabled?"MAINTENANCE":"ONLINE",data.maintenance?.enabled?"Доступ пользователей закрыт":"Сервис работает"],
  ["ПОЛЬЗОВАТЕЛИ",data.users_total??0,"Всего аккаунтов"],
