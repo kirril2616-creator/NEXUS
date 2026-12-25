@@ -1,41 +1,60 @@
 # NEXUS AI
 
-Персональное рабочее пространство в Telegram: Mini App + бот + FastAPI + Gemini + PostgreSQL.
+Персональное рабочее пространство в Telegram: Mini App + бот + FastAPI + PostgreSQL.
 
 ## Стек
 - Python 3.11+
 - FastAPI backend
 - aiogram 3 Telegram bot
-- Google Gemini API через официальный SDK
-- SQLAlchemy 2, PostgreSQL (SQLite для локального запуска)
+- Google Gemini API для обычного AI-чата
+- Codex CLI + Xingchi Responses API для отдельного раздела Codex
+- PostgreSQL для раздельной истории чатов
 - Telegram Mini App: HTML/CSS/JavaScript
 
+## Разделы
+- **AI** — обычный чат NEXUS на Gemini.
+- **Codex** — отдельный чат через официальный Codex CLI и Xingchi. У него собственная история, отдельные API-маршруты и отдельная таблица базы данных. Он не переключает и не перехватывает обычный Gemini-чат.
+- **Задачи, заметки и Змейка** — существующие разделы рабочего пространства.
+
+Codex запускается на сервере NEXUS в read-only sandbox. Он может анализировать код, объяснять архитектуру и генерировать решения, но не изменяет файлы или деплой напрямую.
+
 ## Локальный запуск
-1. Установи зависимости: `pip install -r requirements.txt`.
-2. Скопируй `.env.example` в `.env` и заполни переменные.
-3. Запусти API: `uvicorn app.main:app --reload`.
-4. Запусти бота отдельно: `python -m app.bot`.
-5. Для Telegram Mini App нужен публичный HTTPS URL для папки `web`; настрой его в BotFather и замени URL в `app/bot.py`.
+1. Установи Python 3.11+, Node.js 22+ и PostgreSQL.
+2. Установи зависимости Python: `pip install -r requirements.txt`.
+3. Установи Codex CLI: `npm install -g @openai/codex@0.180.0`.
+4. Скопируй `.env.example` в `.env` и заполни переменные.
+5. Запусти API: `uvicorn app.main:app --reload`.
 
 ## Переменные окружения
-См. `.env.example`. Никогда не коммить настоящий `.env`, токен бота, API-ключ Gemini или токен моста.
+- `TELEGRAM_BOT_TOKEN` — токен Telegram-бота.
+- `NEXUS_GEMINI_API_KEY` — ключ Gemini для обычного AI-раздела.
+- `XINGCHI_API_KEY` — ключ Xingchi для Codex. Не добавляй его в GitHub и не отправляй в браузер.
+- `CODEX_MODEL` — модель Codex, по умолчанию `gpt-6.3-astra`.
+- `CODEX_REVIEW_MODEL` — review-модель, по умолчанию `gpt-6.3-astra`.
+- `CODEX_CLI_PATH` — путь к Codex CLI, по умолчанию `codex`.
+- `DATABASE_URL` — PostgreSQL URL. При старте NEXUS автоматически создаёт отдельную таблицу `nexus_codex_messages`.
 
-Чтобы направить NEXUS CORE через Codex CLI и Xingchi, задай в Render две переменные:
-- `NEXUS_BRIDGE_URL`: публичный URL отдельного NEXUS × Xingchi Bridge, без завершающего слеша.
-- `NEXUS_BRIDGE_TOKEN`: тот же секретный токен, что задан в `BRIDGE_API_TOKEN` на сервисе моста.
+## Render
+Для существующего Web Service:
+- Build Command: `bash render-build.sh`
+- Start Command: `bash render-start.sh`
+- Добавь секретную переменную `XINGCHI_API_KEY` непосредственно в Render.
+- Добавь `CODEX_MODEL=gpt-6.3-astra` и `CODEX_REVIEW_MODEL=gpt-6.3-astra`.
+- Сохрани существующие `DATABASE_URL`, `TELEGRAM_BOT_TOKEN` и `NEXUS_GEMINI_API_KEY`.
 
-Когда обе переменные заданы, Mini App и Telegram-бот используют мост вместо Gemini. Если они пустые, сохраняется прежний Gemini-путь.
+Скрипт сборки устанавливает Node.js 22, Codex CLI 0.180.0 и Python-зависимости. Скрипт запуска поднимает FastAPI на порту Render.
 
-## Текущий MVP
-- Проверка здоровья API
-- Telegram initData HMAC validation
-- Ограничение доступа по Telegram ID (если задан allowlist)
-- Задачи: создание, просмотр, переключение статуса, удаление
-- Заметки: создание и просмотр
-- NEXUS CORE: Gemini-ответы с контекстом состояния приложения
+## API Codex
+- `GET /api/codex/status` — статус конфигурации.
+- `GET /api/codex/history` — история отдельного Codex-чата текущего Telegram-пользователя.
+- `DELETE /api/codex/history` — очистка только истории Codex.
+- `POST /api/codex/chat` — запрос к Codex.
 
-## Следующий этап
-Подключить tool calling, чтобы CORE мог безопасно выполнять операции с задачами и заметками, а затем добавить расписание, аналитику и мониторинг.
+Все маршруты защищены проверкой Telegram Mini App initData.
 
-## Важно
-Пока CORE получает контекст состояния и отвечает на вопросы. Управление задачами через естественный язык (tool calling) будет следующим этапом. Не включай DEV_MODE в публичном развёртывании. Для публичного сервера задай APP_SECRET и ALLOWED_TELEGRAM_IDS.
+## Безопасность
+- Xingchi API key хранится только в переменных окружения сервера.
+- Конфигурация Codex создаётся в `~/.codex/config.toml` с правами `0600`.
+- Codex работает в read-only sandbox.
+- Истории Gemini и Codex физически разделены в PostgreSQL.
+- Не включай DEV_MODE в публичном развёртывании. Для публичного сервера используй ALLOWED_TELEGRAM_IDS.
