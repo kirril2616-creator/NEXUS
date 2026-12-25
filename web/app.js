@@ -253,6 +253,20 @@ function drawHistory(){
         speak.setAttribute("aria-label","Озвучить ответ");
         speak.onclick=()=>speakMessage(item.text,speak);
         actions.append(speak);
+        const sourceUser=[...history.slice(0,index)].reverse().find(entry=>entry.from==="user");
+        const hasImages=sourceUser&&((sourceUser.imagePreviews||[]).length||/\[Прикреплено изображений:\s*\d+\]/.test(sourceUser.text||""));
+        if(sourceUser&&!hasImages){
+          const retry=document.createElement("button");retry.type="button";retry.textContent="↻ Повторить";
+          retry.setAttribute("aria-label","Повторить запрос и получить другой ответ");
+          retry.title="Сгенерировать другой вариант ответа";
+          retry.onclick=()=>{
+            const sourceIndex=history.indexOf(sourceUser);
+            if(sourceIndex<0)return;
+            const snapshot=history.slice();
+            sendMessage(sourceUser.text,[],{index:sourceIndex,messageId:sourceUser.id,snapshot});
+          };
+          actions.append(retry);
+        }
       }
       if(item.from==="user"){
         const edit=document.createElement("button");edit.type="button";edit.textContent="Изменить";
@@ -404,7 +418,7 @@ async function sendMessage(value,images=[],editMeta=null){
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
     pending.text=data.reply||(activeProvider==="codex"?"Codex не вернул текстовый ответ.":"Пустой ответ от Gemini.");
-    if(editMeta&&data.user_message_id)history[history.length-2].id=data.user_message_id;
+    if(data.user_message_id)history[history.length-2].id=data.user_message_id;
     if(activeProvider==="codex"&&data.changed_files){
       pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
       if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
