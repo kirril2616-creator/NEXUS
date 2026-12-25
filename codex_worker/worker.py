@@ -53,6 +53,7 @@ async def lifespan(app: FastAPI):
         """)
     CODEX_HOME.mkdir(parents=True, exist_ok=True)
     log.info("Codex workspace database connected")
+    log.info("Codex CLI check: installed=%s path=%s", bool(shutil.which("codex")), shutil.which("codex") or "missing")
     yield
     if db_pool:
         await db_pool.close()
@@ -187,7 +188,7 @@ async def run_codex(root: Path, prompt: str) -> str:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, _stderr = await asyncio.wait_for(
+        stdout, stderr = await asyncio.wait_for(
             proc.communicate(input=prompt.encode("utf-8")),
             timeout=CODEX_TIMEOUT_SECONDS,
         )
@@ -218,7 +219,11 @@ async def run_codex(root: Path, prompt: str) -> str:
             failure = ((event.get("error") or {}).get("message") or "Codex завершил задачу с ошибкой.")
 
     if proc.returncode != 0:
-        log.error("Codex CLI exited with status %s", proc.returncode)
+        safe_stderr = stderr.decode(errors="replace")[-2000:]
+        for secret in (XINGCHI_API_KEY, TOKEN, DATABASE_URL):
+            if secret:
+                safe_stderr = safe_stderr.replace(secret, "[REDACTED]")
+        log.error("Codex CLI exited with status %s; stderr: %s", proc.returncode, safe_stderr)
         raise HTTPException(status_code=502, detail=failure or "Codex CLI завершился с ошибкой.")
     if not answer.strip():
         raise HTTPException(status_code=502, detail=failure or "Codex не вернул текстовый ответ.")
@@ -231,6 +236,7 @@ async def health():
         "status": "online",
         "service": "NEXUS Xingchi Codex Worker",
         "codex_cli_installed": bool(shutil.which("codex")),
+        "codex_cli_path": shutil.which("codex"),
         "xingchi_configured": bool(XINGCHI_API_KEY),
         "model": CODEX_MODEL,
         "database_configured": db_pool is not None,
@@ -245,8 +251,13 @@ async def run_agent_endpoint(
 ):
     require_internal_token(x_nexus_worker_token)
     if not XINGCHI_API_KEY:
+        log.error("Codex preflight failed: Xingchi API key is missing")
         raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
+    if not shutil.which("codex"):
+        log.error("Codex preflight failed: Codex CLI executable is missing from PATH")
+        raise HTTPException(status_code=503, detail="Codex CLI is not installed or is missing from PATH on the worker")
     if not db_pool:
+        log.error("Codex preflight failed: workspace database pool is unavailable")
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
     if not REPO_URL.startswith("https://github.com/"):
         raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
