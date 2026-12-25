@@ -318,23 +318,6 @@ function switchProvider(provider){
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   drawHistory();
 }
-document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
-  const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
-  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash"),codex:"Coding Agent"};
-  $("modelLabel").textContent=modelNames[provider];
-  document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel));
-  $("vaayaModelChoices").hidden=true;
-  $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(el=>el.hidden=false);
-  $("modelStatus").textContent=provider==="codex"?"● CODE":"● ONLINE";
-  closeModelPicker();
-  $("chatInput").placeholder=provider==="codex"?"Опиши задачу для Coding Agent...":"Напиши сообщение...";
-  $("attachImage").disabled=provider==="mistral"||provider==="groq"||provider==="vaaya";
-  $("webSearchButton").disabled=provider==="codex";
-  if(provider==="codex"&&webSearchEnabled)setWebSearch(false);
-  $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya")?"Вложения пока доступны в Gemini":"Прикрепить фото";
-  document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
-  drawHistory();
-}
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{
   if(el.dataset.provider==="vaaya"){
     $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=true);
