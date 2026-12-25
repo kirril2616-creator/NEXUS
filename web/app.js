@@ -451,7 +451,7 @@ $("clearChat").onclick=async()=>{
   }catch(error){toast("Не удалось очистить историю: "+error.message)}
   finally{button.disabled=false}
 };
-document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
+document.querySelectorAll("#view-assistant .suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user&&$("helloName"))$("helloName").textContent=user.first_name||"пользователь";
 renderStats();renderTasks();renderNotes();loadHistory();
 
