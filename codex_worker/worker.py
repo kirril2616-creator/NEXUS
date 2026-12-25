@@ -137,7 +137,7 @@ def workspace_path(user_id: int) -> Path:
     return WORKSPACES / str(user_id)
 
 
-async def restore_saved_patch(user_id: int, path: Path) -> None:
+async def restore_saved_patch(user_id: int, path: Path) -> list[str]:
     if not db_pool:
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
     patch = await db_pool.fetchval(
@@ -155,14 +155,25 @@ async def restore_saved_patch(user_id: int, path: Path) -> None:
         _, error = await proc.communicate(input=bytes(patch))
         if proc.returncode:
             detail = error.decode(errors="replace")[-1500:]
-            log.error("Saved workspace patch could not be merged with base branch: %s", detail)
+            code, conflicts, conflict_error = await run_command(
+                ["git", "diff", "--name-only", "--diff-filter=U"], path, timeout=30
+            )
+            conflict_paths = [line.strip() for line in conflicts.splitlines() if line.strip()] if code == 0 else []
+            if conflict_paths:
+                log.warning(
+                    "Saved workspace patch has merge conflicts in %s; handing resolution to Codex",
+                    ", ".join(conflict_paths),
+                )
+                return conflict_paths
+            log.error("Saved workspace patch could not be applied: %s %s", detail, conflict_error[-500:])
             raise HTTPException(
                 status_code=409,
-                detail="Saved Codex changes conflict with newer files in the base branch. The saved changes are preserved; resolve the conflict before continuing.",
+                detail="Saved Codex changes could not be restored. The saved changes are preserved; inspect worker logs.",
             )
+    return []
 
 
-async def ensure_workspace(user_id: int, path: Path) -> None:
+async def ensure_workspace(user_id: int, path: Path) -> list[str]:
     if not (path / ".git").is_dir():
         path.parent.mkdir(parents=True, exist_ok=True)
         code, out, err = await run_command(
@@ -172,7 +183,8 @@ async def ensure_workspace(user_id: int, path: Path) -> None:
         if code:
             log.error("git clone failed: %s %s", out[-500:], err[-500:])
             raise HTTPException(status_code=502, detail="Не удалось клонировать рабочую копию NEXUS.")
-        await restore_saved_patch(user_id, path)
+        return await restore_saved_patch(user_id, path)
+    return []
 
 
 async def run_codex(root: Path, prompt: str) -> str:
@@ -274,8 +286,22 @@ async def run_agent_endpoint(
     async with lock:
         async with global_slots:
             workspace = workspace_path(data.telegram_user_id)
-            await ensure_workspace(data.telegram_user_id, workspace)
-            reply = await run_codex(workspace, data.prompt.strip())
+            restore_conflicts = await ensure_workspace(data.telegram_user_id, workspace)
+            prompt = data.prompt.strip()
+            if restore_conflicts:
+                conflict_list = "\\n".join(f"- {name}" for name in restore_conflicts)
+                prompt = (
+                    "FIRST, safely reconcile the restored user's saved workspace changes with the newer "
+                    "base-branch changes. Git left unresolved three-way merge conflicts in these files:\\n"
+                    f"{conflict_list}\\n\\n"
+                    "Inspect each conflicted file and its conflict markers. Preserve the intended functionality "
+                    "from BOTH the saved workspace and the newer base branch; do not simply choose ours or theirs. "
+                    "Resolve every conflict marker, keep the resulting implementation coherent, and stage each "
+                    "resolved file with git add so the index no longer contains unmerged entries. Do not commit. "
+                    "After all conflicts are resolved, continue with the user's actual request below.\\n\\n"
+                    f"USER REQUEST:\\n{prompt}"
+                )
+            reply = await run_codex(workspace, prompt)
 
             await run_command(["git", "add", "-N", "--", "."], workspace, timeout=30)
             _, status, _ = await run_command(["git", "status", "--short"], workspace, timeout=30)
