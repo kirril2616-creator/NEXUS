@@ -6,7 +6,7 @@
 <meta name="theme-color" content="#050505">
 <title>XINGCHI // SANDBOX</title>
 <style>
-:root{color-scheme:dark;--bg:#050505;--panel:#0b0b0b;--line:#242424;--muted:#858585;--white:#f4f4f4;--soft:#c7c7c7}
+:root{color-scheme:dark;--bg:#050505;--panel:#0b0b0b;--line:#242424;--muted:#858585;--white:#f4f4f4}
 *{box-sizing:border-box}
 body{margin:0;background:radial-gradient(ellipse at 50% -20%,#191919 0,transparent 55%),var(--bg);color:var(--white);font:15px/1.5 Inter,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
 main{width:min(820px,100%);margin:0 auto;padding:34px 20px 60px}
@@ -38,8 +38,9 @@ button:disabled{opacity:.45;cursor:wait}
 <header><div class="brand">NEXUS / LABS</div><div class="tag">ISOLATED TEST ENVIRONMENT</div></header>
 <div class="status"><span class="dot" id="dot"></span><span id="status">ИНИЦИАЛИЗАЦИЯ</span></div>
 <h1>XINGCHI<br> SANDBOX</h1>
-<p class="sub">Изолированная проверка API Xingchi. Основной NEXUS не затрагивается. Запросы отправляются сервером, API-ключ в браузер не передаётся.</p>
+<p class="sub">Изолированная проверка API Xingchi. Основной NEXUS не затрагивается. API-ключ хранится только на сервере.</p>
 <section class="panel">
+<div class="field"><label for="access">Ключ доступа к тестовой панели</label><input id="access" type="password" autocomplete="off" placeholder="SANDBOX_ACCESS_KEY"></div>
 <div class="field"><label for="model">Модель</label><input id="model" value="gpt-6.1-sol" autocomplete="off"></div>
 <div class="field"><label for="prompt">Тестовый запрос</label><textarea id="prompt">Ответь одной короткой фразой на русском языке: соединение с Xingchi работает.</textarea></div>
 <div class="actions"><button id="send">ЗАПУСТИТЬ ТЕСТ</button><button class="secondary" id="models">ПОЛУЧИТЬ СПИСОК МОДЕЛЕЙ</button></div>
@@ -51,10 +52,11 @@ button:disabled{opacity:.45;cursor:wait}
 const $=id=>document.getElementById(id);
 function status(text,good){$('status').textContent=text;$('dot').style.background=good?'#eee':'#666';$('dot').style.boxShadow=good?'0 0 12px #fff':'0 0 12px #777'}
 function show(value,good){$('result').textContent=typeof value==='string'?value:JSON.stringify(value,null,2);$('result').className=good?'good':'bad'}
-async function request(url,options={}){const r=await fetch(url,options);return await r.json()}
-async function init(){try{const c=await request('/api/config');if(c.configured){status('API KEY CONFIGURED',true)}else{status('API KEY NOT CONFIGURED',false);show('Добавь XINGCHI_API_KEY в Environment Variables сервиса Render.',false)}if(c.default_model)$('model').value=c.default_model}catch(e){status('BACKEND UNAVAILABLE',false);show(String(e),false)}}
-$('send').onclick=async()=>{const prompt=$('prompt').value.trim(),model=$('model').value.trim();if(!prompt||!model)return; $('send').disabled=true;status('ЗАПРОС ОТПРАВЛЕН',false);show('Ожидание ответа Xingchi…',true);$('meta').textContent='';try{const data=await request('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({model,prompt})});show(data.text||data.error||data,!!data.ok);$('meta').textContent='HTTP '+(data.upstream_status??'—')+' · '+(data.elapsed_seconds??'—')+' сек. · '+(data.response_id||'');status(data.ok?'ТЕСТ УСПЕШЕН':'ТЕСТ НЕ ПРОЙДЕН',!!data.ok)}catch(e){show(String(e),false);status('ОШИБКА СОЕДИНЕНИЯ',false)}finally{$('send').disabled=false}};
-$('models').onclick=async()=>{$('models').disabled=true;status('ЗАПРОС СПИСКА МОДЕЛЕЙ',false);try{const data=await request('/api/models');show(data.ok?data.models:data.error||data,!!data.ok);status(data.ok?'СПИСОК ПОЛУЧЕН':'ОШИБКА СПИСКА',!!data.ok)}catch(e){show(String(e),false);status('ОШИБКА СОЕДИНЕНИЯ',false)}finally{$('models').disabled=false}};
+async function request(url,options={}){const r=await fetch(url,options);const data=await r.json();if(!r.ok)throw new Error(data.detail||('HTTP '+r.status));return data}
+async function init(){try{const c=await request('/api/config');if(!c.access_configured){status('ACCESS KEY NOT CONFIGURED',false);show('Сначала добавь SANDBOX_ACCESS_KEY в Environment Variables сервиса Render.',false)}else if(!c.configured){status('API KEY NOT CONFIGURED',false);show('Добавь XINGCHI_API_KEY в Environment Variables сервиса Render.',false)}else{status('SANDBOX READY',true)}if(c.default_model)$('model').value=c.default_model}catch(e){status('BACKEND UNAVAILABLE',false);show(String(e),false)}}
+function headers(){return {'Content-Type':'application/json','X-Sandbox-Key':$('access').value.trim()}}
+$('send').onclick=async()=>{const prompt=$('prompt').value.trim(),model=$('model').value.trim();if(!prompt||!model)return;$('send').disabled=true;status('ЗАПРОС ОТПРАВЛЕН',false);show('Ожидание ответа Xingchi…',true);$('meta').textContent='';try{const data=await request('/api/test',{method:'POST',headers:headers(),body:JSON.stringify({model,prompt})});show(data.text||data.error||data,!!data.ok);$('meta').textContent='HTTP '+(data.upstream_status??'—')+' · '+(data.elapsed_seconds??'—')+' сек. · '+(data.response_id||'');status(data.ok?'ТЕСТ УСПЕШЕН':'ТЕСТ НЕ ПРОЙДЕН',!!data.ok)}catch(e){show(String(e),false);status('ОШИБКА ЗАПРОСА',false)}finally{$('send').disabled=false}};
+$('models').onclick=async()=>{$('models').disabled=true;status('ЗАПРОС СПИСКА МОДЕЛЕЙ',false);try{const data=await request('/api/models',{headers:{'X-Sandbox-Key':$('access').value.trim()}});show(data.ok?data.models:data.error||data,!!data.ok);status(data.ok?'СПИСОК ПОЛУЧЕН':'ОШИБКА СПИСКА',!!data.ok)}catch(e){show(String(e),false);status('ОШИБКА ЗАПРОСА',false)}finally{$('models').disabled=false}};
 init();
 </script>
 </body>
