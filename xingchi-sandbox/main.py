@@ -1,15 +1,17 @@
 import json
 import os
+import secrets
 import time
 from typing import Any
 
 import httpx
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, Header, HTTPException
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
 BASE_URL = os.getenv("XINGCHI_BASE_URL", "https://api.xingchiapi.com/v1").rstrip("/")
 API_KEY = os.getenv("XINGCHI_API_KEY", "").strip()
+SANDBOX_ACCESS_KEY = os.getenv("SANDBOX_ACCESS_KEY", "").strip()
 DEFAULT_MODEL = os.getenv("XINGCHI_MODEL", "gpt-6.1-sol").strip()
 CLIENT_UA = "NEXUS-Xingchi-Sandbox/0.1"
 
@@ -19,6 +21,16 @@ app = FastAPI(title="Xingchi Sandbox", docs_url=None, redoc_url=None)
 class TestRequest(BaseModel):
     model: str = Field(min_length=1, max_length=160)
     prompt: str = Field(min_length=1, max_length=12000)
+
+
+def check_access(access_key: str | None) -> None:
+    if not SANDBOX_ACCESS_KEY:
+        raise HTTPException(
+            status_code=503,
+            detail="Сначала задай SANDBOX_ACCESS_KEY в переменных окружения Render."
+        )
+    if not access_key or not secrets.compare_digest(access_key, SANDBOX_ACCESS_KEY):
+        raise HTTPException(status_code=401, detail="Неверный ключ доступа к тестовой панели.")
 
 
 def auth_headers() -> dict[str, str]:
@@ -49,6 +61,7 @@ async def health():
 async def config():
     return {
         "configured": bool(API_KEY),
+        "access_configured": bool(SANDBOX_ACCESS_KEY),
         "base_url": BASE_URL,
         "default_model": DEFAULT_MODEL,
         "client": CLIENT_UA,
@@ -56,7 +69,8 @@ async def config():
 
 
 @app.get("/api/models")
-async def models():
+async def models(x_sandbox_key: str | None = Header(default=None, alias="X-Sandbox-Key")):
+    check_access(x_sandbox_key)
     headers = auth_headers()
     try:
         async with httpx.AsyncClient(timeout=35) as client:
@@ -79,7 +93,11 @@ async def models():
 
 
 @app.post("/api/test")
-async def test(request: TestRequest):
+async def test(
+    request: TestRequest,
+    x_sandbox_key: str | None = Header(default=None, alias="X-Sandbox-Key"),
+):
+    check_access(x_sandbox_key)
     headers = auth_headers()
     headers["Accept"] = "text/event-stream"
     payload = {
