@@ -27,14 +27,14 @@ Optional:
 - `CODEX_BASE_BRANCH`: defaults to `codex-agent-integration`.
 - `CODEX_TIMEOUT_SECONDS`: defaults to 600.
 
-The worker writes the Xingchi provider settings to `CODEX_HOME/config.toml` with file permissions `0600`. It uses the official Codex CLI and the provider settings supplied by Xingchi:
+The worker creates a private `CODEX_HOME/config.toml` for each tenant with file permissions `0600`. Codex talks to a local streaming proxy; only the worker process holds the real Xingchi API key. The proxy forwards requests to Xingchi and injects the required authentication and actor headers. Upstream provider settings:
 - Base URL: `https://api.xingchiapi.com/v1`
 - Wire API: `responses`
 - Streaming: HTTPS/SSE
 - Responses WebSockets: disabled, matching Xingchi-compatible Codex provider configurations
 - Model: `gpt-6.3-astra`
 
-Each Telegram user receives an isolated clone of the configured repository branch. Codex App Server runs with `approvalPolicy=never` and the `workspace-write` sandbox, so it can edit files in that isolated clone without waiting for an interactive approval prompt. A cumulative Git patch is saved to PostgreSQL after each task. It does not push commits or modify the deployed branch automatically. One global execution slot prevents overlapping Codex runs on the free worker instance.
+Each Telegram user receives an isolated clone of the configured repository branch and a stable, database-mapped Unix UID. The worker launches Codex through `setpriv` as that unprivileged tenant user, with a private home and temporary directory. App Server uses `approvalPolicy=never` and the `externalSandbox` policy because Render does not permit the Linux `bwrap` namespace sandbox. The OS user boundary prevents one tenant's Codex process from traversing another tenant's private workspace or home. The worker itself retains database access and the Xingchi API key; those secrets are not passed into the Codex process. A cumulative Git patch is saved to PostgreSQL after each task. It does not push commits or modify the deployed branch automatically. One global execution slot prevents overlapping Codex runs on the free worker instance.
 
 ## Main NEXUS service
 
