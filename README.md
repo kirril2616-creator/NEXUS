@@ -1,35 +1,62 @@
 # NEXUS AI
 
-Персональное рабочее пространство в Telegram: Mini App + бот + FastAPI + Gemini + PostgreSQL.
+Персональное рабочее пространство в Telegram: Mini App + бот + FastAPI + PostgreSQL.
+
+## Разделы
+- **Диалог** — обычный NEXUS AI с Gemini, Mistral, Groq и Vaaya.
+- **Codex** — отдельное пространство с официальным Codex CLI через Xingchi (`gpt-6.3-astra`). У него отдельный интерфейс, собственная локальная история и изолированная рабочая копия репозитория.
+- **Image Lab, Games, Календарь, Задачи и Заметки** — остальные инструменты NEXUS.
+
+Codex убран из переключателя моделей обычного диалога. Его запросы идут только через отдельный раздел и отдельный API-маршрут `/api/codex/run`. Основной AI-чат продолжает работать независимо от Codex.
+
+## Архитектура Codex
+`NEXUS Mini App → NEXUS API → внутренний Codex Worker → Codex CLI → Xingchi Responses API`
+
+Codex Worker находится в этом же GitHub-репозитории, но работает отдельным внутренним Render Web Service, чтобы тяжёлые процессы Codex не перегружали основной бесплатный NEXUS-сервис. Каждый Telegram-пользователь получает отдельную рабочую копию ветки `codex-agent-integration`. Изменения сохраняются в PostgreSQL как patch и не отправляются в GitHub автоматически.
 
 ## Стек
 - Python 3.11+
-- FastAPI backend
-- aiogram 3 Telegram bot
-- Google Gemini API через официальный SDK
-- SQLAlchemy 2, PostgreSQL (SQLite для локального запуска)
+- FastAPI backend, aiogram 3
+- Gemini API для обычного AI-диалога
+- Codex CLI 0.180.0 + Xingchi Responses API для Codex
+- PostgreSQL для истории и сохранения рабочих копий
 - Telegram Mini App: HTML/CSS/JavaScript
 
-## Локальный запуск
-1. Установи зависимости: `pip install -r requirements.txt`.
-2. Скопируй `.env.example` в `.env` и заполни переменные.
-3. Запусти API: `uvicorn app.main:app --reload`.
-4. Запусти бота отдельно: `python -m app.bot`.
-5. Для Telegram Mini App нужен публичный HTTPS URL для папки `web`; настрой его в BotFather и замени URL в `app/bot.py`.
+## Render: основной NEXUS
+Сохрани существующие переменные окружения и добавь:
+- `CODEX_WORKER_URL`: HTTPS URL внутреннего Codex Worker без завершающего слеша.
+- `NEXUS_CODEX_WORKER_TOKEN`: длинный случайный секрет, совпадающий с токеном worker-сервиса.
 
-## Переменные окружения
-См. `.env.example`. Никогда не коммить настоящий `.env`, токен бота или Gemini API key.
+Основной NEXUS сервис не хранит Xingchi API key.
 
-## Текущий MVP
-- Проверка здоровья API
-- Telegram initData HMAC validation
-- Ограничение доступа по Telegram ID (если задан allowlist)
-- Задачи: создание, просмотр, переключение статуса, удаление
-- Заметки: создание и просмотр
-- NEXUS CORE: Gemini-ответы с контекстом состояния приложения
+## Render: Codex Worker
+Используй существующий Docker Web Service из этого же репозитория:
+- Branch: `codex-agent-integration`
+- Dockerfile path: `codex_worker/Dockerfile`
+- Health check: `/health`
 
-## Следующий этап
-Подключить tool calling, чтобы CORE мог безопасно выполнять операции с задачами и заметками, а затем добавить расписание, аналитику и мониторинг.
+Обязательные переменные:
+- `XINGCHI_API_KEY`: API-ключ Xingchi, только на worker-сервисе.
+- `NEXUS_CODEX_WORKER_TOKEN`: тот же секрет, что на основном NEXUS.
+- `DATABASE_URL`: та же PostgreSQL база, что у основного NEXUS.
 
-## Важно
-Пока CORE получает контекст состояния и отвечает на вопросы. Управление задачами через естественный язык (tool calling) будет следующим этапом. Не включай DEV_MODE в публичном развёртывании. Для публичного сервера задай APP_SECRET и ALLOWED_TELEGRAM_IDS.
+Необязательные:
+- `CODEX_MODEL=gpt-6.3-astra`
+- `CODEX_REVIEW_MODEL=gpt-6.3-astra`
+- `CODEX_BASE_BRANCH=codex-agent-integration`
+- `CODEX_TIMEOUT_SECONDS=600`
+
+Worker автоматически создаёт конфигурацию Xingchi в `CODEX_HOME/config.toml` с правами `0600`. См. [codex_worker/README.md](codex_worker/README.md).
+
+## API Codex
+- `GET /api/codex/status` — проверка worker и доступности Xingchi.
+- `POST /api/codex/run` — запуск задачи в отдельной рабочей копии.
+
+Оба маршрута защищены Telegram Mini App initData. Внутренний worker дополнительно защищён общим секретным токеном.
+
+## Безопасность и ограничения
+- Xingchi API key хранится только в переменных окружения Codex Worker.
+- Секреты не передаются в браузер и не отправляются основному NEXUS сервису.
+- Codex работает в отдельной копии репозитория с `workspace-write`; его изменения сохраняются как patch и не пушатся автоматически.
+- Перед переносом изменений в основную ветку нужно проверить diff.
+- Не включай DEV_MODE в публичном развёртывании. Для публичного сервера используй ALLOWED_TELEGRAM_IDS.
