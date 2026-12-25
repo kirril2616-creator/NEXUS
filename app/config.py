@@ -8,6 +8,8 @@ class Settings(BaseSettings):
     database_url: str = ""
     gemini_api_key: str = Field(default="", validation_alias=AliasChoices("NEXUS_GEMINI_API_KEY", "GEMINI_API_KEY"))
     gemini_model: str = "gemini-3.5-flash-lite"
+    nexus_bridge_url: str = ""
+    nexus_bridge_token: str = ""
     allowed_telegram_ids: str = ""
     dev_mode: bool = False
 
