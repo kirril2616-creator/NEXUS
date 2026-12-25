@@ -594,8 +594,7 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         if data.edit_message_id is not None:
             new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
         else:
-            await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
-            new_message_id = None
+            new_message_id = await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
