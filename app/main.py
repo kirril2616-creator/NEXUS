@@ -5,6 +5,7 @@ import binascii
 import hashlib
 import logging
 import os
+import re
 import time
 import resource
 import httpx
@@ -670,21 +671,53 @@ async def calendar_delete_event(event_id: int, user: dict = Depends(current_user
 
 @app.get("/api/codex/status")
 async def codex_status(user: dict = Depends(current_user)):
+    fallback = {
+        "configured": False,
+        "online": False,
+        "model": "gpt-6.3-astra",
+        "checks": {
+            "worker": False,
+            "codex_cli": False,
+            "xingchi": False,
+            "database": False,
+            "repository": False,
+        },
+        "message": "Не удалось связаться с Codex Worker.",
+    }
     if not settings.codex_worker_url or not settings.codex_worker_token:
-        return {"configured": False, "online": False, "model": "gpt-6.3-astra"}
+        fallback["message"] = "Codex Worker не настроен в NEXUS."
+        return fallback
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
             response = await client.get(settings.codex_worker_url.rstrip("/") + "/health")
         response.raise_for_status()
         status = response.json()
-        online = status.get("status") == "online" and bool(status.get("xingchi_configured"))
+        checks = {
+            "worker": status.get("status") == "online",
+            "codex_cli": bool(status.get("codex_cli_installed")),
+            "xingchi": bool(status.get("xingchi_configured")),
+            "database": bool(status.get("database_configured")),
+            "repository": bool(status.get("repository_configured")),
+        }
+        ready = all(checks.values())
+        missing = []
+        if not checks["codex_cli"]:
+            missing.append("Codex CLI не найден в контейнере")
+        if not checks["xingchi"]:
+            missing.append("не задан ключ Xingchi на NEXUS-1")
+        if not checks["database"]:
+            missing.append("недоступна база рабочих пространств")
+        if not checks["repository"]:
+            missing.append("не настроен GitHub-репозиторий")
         return {
-            "configured": online,
-            "online": online,
+            "configured": ready,
+            "online": checks["worker"],
             "model": status.get("model", "gpt-6.3-astra"),
+            "checks": checks,
+            "message": "Codex готов к работе." if ready else "; ".join(missing),
         }
     except (httpx.HTTPError, ValueError):
-        return {"configured": False, "online": False, "model": "gpt-6.3-astra"}
+        return fallback
 
 
 @app.post("/api/codex/run")
@@ -710,8 +743,14 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         logger.exception("Codex Worker connection failed")
         raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
     if response.status_code >= 400:
-        logger.error("Codex Worker returned HTTP %s", response.status_code)
-        raise HTTPException(status_code=response.status_code, detail="Codex Worker request failed")
+        try:
+            worker_error = response.json().get("detail", "Codex Worker request failed")
+        except (ValueError, AttributeError):
+            worker_error = "Codex Worker request failed"
+        safe_detail = str(worker_error)[:500]
+        safe_detail = re.sub(r"(?i)(sk-[a-z0-9_-]{8,}|bearer\\s+[a-z0-9._~-]{8,})", "[REDACTED]", safe_detail)
+        logger.error("Codex Worker returned HTTP %s: %s", response.status_code, safe_detail)
+        raise HTTPException(status_code=response.status_code, detail=safe_detail)
     try:
         result = response.json()
     except ValueError as exc:
