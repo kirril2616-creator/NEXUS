@@ -9,6 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 WORKDIR /service
+
+RUN npm install --global @openai/codex@0.180.0
 COPY codex_worker/requirements.txt .
 RUN python3 -m venv /opt/venv \
     && /opt/venv/bin/pip install -r requirements.txt
