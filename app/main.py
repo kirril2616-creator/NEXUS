@@ -188,6 +188,11 @@ app = FastAPI(title="NEXUS AI", version="1.0.0", lifespan=lifespan)
 @app.middleware("http")
 async def disable_static_asset_cache(request: Request, call_next):
     path = request.url.path
+    if database.ready():
+        try:
+            await database.record_render_usage_activity()
+        except Exception:
+            logger.exception("Could not update Render usage estimate")
     admin_routes = {"/admin.html", "/admin.js", "/health", "/telegram/webhook"}
     is_admin_api = path.startswith("/api/admin/")
 
@@ -1029,6 +1034,7 @@ async def admin_overview(admin: dict = Depends(require_admin)):
         "memory_mb": round(memory_mb, 1),
         "cpu_percent": round(cpu_percent, 1),
         "maintenance": maintenance,
+        "render_usage": await database.get_render_usage_estimate(),
     }
 
 
