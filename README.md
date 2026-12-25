@@ -18,7 +18,13 @@
 5. Для Telegram Mini App нужен публичный HTTPS URL для папки `web`; настрой его в BotFather и замени URL в `app/bot.py`.
 
 ## Переменные окружения
-См. `.env.example`. Никогда не коммить настоящий `.env`, токен бота или Gemini API key.
+См. `.env.example`. Никогда не коммить настоящий `.env`, токен бота, API-ключ Gemini или токен моста.
+
+Чтобы направить NEXUS CORE через Codex CLI и Xingchi, задай в Render две переменные:
+- `NEXUS_BRIDGE_URL`: публичный URL отдельного NEXUS × Xingchi Bridge, без завершающего слеша.
+- `NEXUS_BRIDGE_TOKEN`: тот же секретный токен, что задан в `BRIDGE_API_TOKEN` на сервисе моста.
+
+Когда обе переменные заданы, Mini App и Telegram-бот используют мост вместо Gemini. Если они пустые, сохраняется прежний Gemini-путь.
 
 ## Текущий MVP
 - Проверка здоровья API
