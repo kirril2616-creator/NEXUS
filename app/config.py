@@ -10,6 +10,10 @@ class Settings(BaseSettings):
     gemini_model: str = "gemini-3.5-flash-lite"
     nexus_bridge_url: str = ""
     nexus_bridge_token: str = ""
+    xingchi_api_key: str = ""
+    codex_model: str = "gpt-6.3-astra"
+    codex_review_model: str = "gpt-6.3-astra"
+    codex_cli_path: str = "codex"
     allowed_telegram_ids: str = ""
     dev_mode: bool = False
 
