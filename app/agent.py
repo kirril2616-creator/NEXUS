@@ -21,7 +21,7 @@ def ask_via_nexus_bridge(message: str, context: dict) -> str:
     url = settings.nexus_bridge_url.rstrip("/") + "/v1/chat"
     user_id = context.get("telegram_id", "default")
     payload = json.dumps({
-        "message": f"{SYSTEM_PROMPT}\\n\\nИстория диалога:\\n{message}",
+        "message": f"{SYSTEM_PROMPT}\n\nИстория диалога:\n{message}",
         "conversationId": f"nexus-{user_id}",
     }).encode("utf-8")
     request = Request(
@@ -65,7 +65,7 @@ def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str 
     client = genai.Client(api_key=settings.gemini_api_key)
     response = client.models.generate_content(
         model=settings.gemini_model,
-        contents=f"{SYSTEM_PROMPT}\\n\\nИстория диалога:\\n{message}",
+        contents=f"{SYSTEM_PROMPT}\n\nИстория диалога:\n{message}",
         config=types.GenerateContentConfig(temperature=0.7, max_output_tokens=1500),
     )
     return response.text or "Не удалось получить ответ от Gemini."
