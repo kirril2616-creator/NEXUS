@@ -153,19 +153,20 @@ async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") 
     """, user_id, limit, provider)
     return [{"id": row["id"], "role": row["role"], "text": row["content"]} for row in rows]
 
-async def save_exchange(user_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> None:
+async def save_exchange(user_id: int, user_text: str, assistant_text: str, provider: str = "gemini") -> int:
     if _pool is None:
         raise RuntimeError("Database is not connected")
     async with _pool.acquire() as conn:
         async with conn.transaction():
-            await conn.execute(
-                "INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'user', $3)",
+            row = await conn.fetchrow(
+                "INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'user', $3) RETURNING id",
                 user_id, provider, user_text,
             )
             await conn.execute(
                 "INSERT INTO nexus_chat_messages (telegram_user_id, provider, role, content) VALUES ($1, $2, 'assistant', $3)",
                 user_id, provider, assistant_text,
             )
+            return row["id"]
 
 async def get_history_before(user_id: int, message_id: int, limit: int = 12, provider: str = "gemini") -> list[dict[str, str]]:
     if _pool is None:
