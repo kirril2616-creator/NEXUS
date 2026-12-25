@@ -81,6 +81,7 @@ def prepare_codex_config() -> dict[str, str]:
         f"model = {toml_string(CODEX_MODEL)}",
         f"review_model = {toml_string(CODEX_REVIEW_MODEL)}",
         'web_search = "live"',
+        'approval_policy = "never"',
         "",
         "[sandbox_workspace_write]",
         "network_access = true",
@@ -90,7 +91,7 @@ def prepare_codex_config() -> dict[str, str]:
         'base_url = "https://api.xingchiapi.com/v1"',
         'model_catalog_url = "https://api.xingchiapi.com/v1/models"',
         'wire_api = "responses"',
-        "supports_websockets = true",
+        "supports_websockets = false",
         "requires_openai_auth = false",
         f"experimental_bearer_token = {toml_string(XINGCHI_API_KEY)}",
         'http_headers = { "x-openai-actor-authorization" = "local-image-extension" }',
@@ -98,7 +99,6 @@ def prepare_codex_config() -> dict[str, str]:
         "[features]",
         "api_key_model_discovery = true",
         "image_generation = true",
-        "responses_websockets_v2 = true",
         "goals = true",
         "",
     ]
@@ -197,66 +197,227 @@ async def ensure_workspace(user_id: int, path: Path) -> list[str]:
 
 
 async def run_codex(root: Path, prompt: str) -> str:
+    """Run Codex through its official bidirectional App Server JSON-RPC protocol."""
     if not shutil.which("codex"):
         raise HTTPException(status_code=503, detail="Codex CLI is not installed on the worker")
+
     env = prepare_codex_config()
-    command = [
-        "codex", "exec", "--json", "--ephemeral",
-        "--sandbox", "workspace-write",
-        "--skip-git-repo-check",
-        "--model", CODEX_MODEL,
-        "-",
-    ]
+    command = ["codex", "app-server", "--listen", "stdio://"]
+    stderr_tail = bytearray()
+    process = None
+    stderr_task = None
+    deadline = asyncio.get_running_loop().time() + CODEX_TIMEOUT_SECONDS
+
+    async def drain_stderr(stream) -> None:
+        while True:
+            chunk = await stream.read(4096)
+            if not chunk:
+                return
+            stderr_tail.extend(chunk)
+            if len(stderr_tail) > 12000:
+                del stderr_tail[:-12000]
+
+    async def send_message(message: dict) -> None:
+        if process is None or process.stdin is None:
+            raise RuntimeError("Codex App Server stdin is unavailable")
+        process.stdin.write((json.dumps(message, ensure_ascii=False) + "\n").encode("utf-8"))
+        await process.stdin.drain()
+
+    async def read_message() -> dict:
+        if process is None or process.stdout is None:
+            raise RuntimeError("Codex App Server stdout is unavailable")
+        remaining = deadline - asyncio.get_running_loop().time()
+        if remaining <= 0:
+            raise asyncio.TimeoutError
+        line = await asyncio.wait_for(process.stdout.readline(), timeout=remaining)
+        if not line:
+            detail = stderr_tail.decode(errors="replace")[-3000:]
+            raise RuntimeError("Codex App Server closed its output before completing the request. " + detail)
+        try:
+            message = json.loads(line)
+        except json.JSONDecodeError as exc:
+            raise RuntimeError("Codex App Server returned invalid JSONL: " + line[:500].decode(errors="replace")) from exc
+        if not isinstance(message, dict):
+            raise RuntimeError("Codex App Server returned a non-object JSON message")
+        return message
+
+    async def wait_for_response(request_id: int, pending_events: list[dict] | None = None) -> dict:
+        while True:
+            message = await read_message()
+            if "id" in message and "method" in message:
+                # The worker deliberately has no interactive approval UI. The
+                # turn uses approvalPolicy=never and workspace-write sandboxing.
+                await send_message({
+                    "id": message["id"],
+                    "error": {
+                        "code": -32601,
+                        "message": "NEXUS worker does not support server-initiated interactive requests",
+                    },
+                })
+                continue
+            if message.get("id") == request_id:
+                if message.get("error"):
+                    error = message["error"]
+                    raise RuntimeError(
+                        f"Codex App Server {request_id} error: "
+                        f"{error.get('message') or json.dumps(error, ensure_ascii=False)}"
+                    )
+                return message.get("result") or {}
+            if pending_events is not None and "method" in message:
+                pending_events.append(message)
+
     try:
-        proc = await asyncio.create_subprocess_exec(
+        process = await asyncio.create_subprocess_exec(
             *command,
             cwd=str(root),
             env=env,
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
+            limit=16 * 1024 * 1024,
         )
-        stdout, stderr = await asyncio.wait_for(
-            proc.communicate(input=prompt.encode("utf-8")),
-            timeout=CODEX_TIMEOUT_SECONDS,
-        )
+        stderr_task = asyncio.create_task(drain_stderr(process.stderr))
+
+        await send_message({
+            "method": "initialize",
+            "id": 0,
+            "params": {
+                "clientInfo": {
+                    "name": "nexus_codex",
+                    "title": "NEXUS Codex",
+                    "version": "1.0.0",
+                }
+            },
+        })
+        initialize_result = await wait_for_response(0)
+        upstream_user_agent = str(initialize_result.get("userAgent") or "")
+        if upstream_user_agent:
+            log.info("Codex App Server initialized; upstream client identity: %s", upstream_user_agent)
+        else:
+            log.warning("Codex App Server initialize response did not include its upstream user agent")
+
+        await send_message({"method": "initialized", "params": {}})
+        await send_message({
+            "method": "thread/start",
+            "id": 1,
+            "params": {
+                "model": CODEX_MODEL,
+                "cwd": str(root),
+                "approvalPolicy": "never",
+                "sandbox": "workspace-write",
+            },
+        })
+        thread_result = await wait_for_response(1)
+        thread_id = ((thread_result.get("thread") or {}).get("id"))
+        if not thread_id:
+            raise RuntimeError("Codex App Server did not return a thread ID")
+
+        pending_events: list[dict] = []
+        await send_message({
+            "method": "turn/start",
+            "id": 2,
+            "params": {
+                "threadId": thread_id,
+                "input": [{"type": "text", "text": prompt}],
+                "cwd": str(root),
+                "model": CODEX_MODEL,
+                "approvalPolicy": "never",
+                "sandboxPolicy": {
+                    "type": "workspaceWrite",
+                    "writableRoots": [str(root)],
+                    "networkAccess": True,
+                },
+            },
+        })
+        turn_result = await wait_for_response(2, pending_events)
+        turn_id = ((turn_result.get("turn") or {}).get("id"))
+        if not turn_id:
+            raise RuntimeError("Codex App Server did not return a turn ID")
+
+        answer = ""
+        completed = False
+        events = iter(pending_events)
+        while not completed:
+            try:
+                message = next(events)
+            except StopIteration:
+                message = await read_message()
+
+            if "id" in message and "method" in message:
+                await send_message({
+                    "id": message["id"],
+                    "error": {
+                        "code": -32601,
+                        "message": "NEXUS worker does not support server-initiated interactive requests",
+                    },
+                })
+                continue
+
+            method = message.get("method")
+            params = message.get("params") or {}
+            if method == "item/completed":
+                item = params.get("item") or {}
+                if (
+                    params.get("threadId") == thread_id
+                    and params.get("turnId") == turn_id
+                    and item.get("type") == "agentMessage"
+                    and isinstance(item.get("text"), str)
+                ):
+                    answer = item["text"]
+            elif method == "turn/completed":
+                turn = params.get("turn") or {}
+                if params.get("threadId") != thread_id or turn.get("id") != turn_id:
+                    continue
+                if turn.get("status") != "completed":
+                    error = turn.get("error") or {}
+                    raise RuntimeError(
+                        error.get("message")
+                        or f"Codex App Server turn ended with status {turn.get('status', 'unknown')}"
+                    )
+                completed = True
+
+        if not answer.strip():
+            raise RuntimeError("Codex App Server completed the turn without returning an agent message")
+
+        process.stdin.close()
+        await asyncio.wait_for(process.wait(), timeout=10)
+        if process.returncode != 0:
+            detail = stderr_tail.decode(errors="replace")[-3000:]
+            raise RuntimeError(f"Codex App Server exited with status {process.returncode}: {detail}")
+        return answer.strip()
+
     except asyncio.TimeoutError as exc:
-        try:
-            proc.kill()
-            await proc.communicate()
-        except Exception:
-            pass
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
         raise HTTPException(status_code=504, detail="Codex превысил лимит времени.") from exc
+    except HTTPException:
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
+        raise
     except OSError as exc:
-        raise HTTPException(status_code=502, detail="Не удалось запустить Codex CLI.") from exc
-
-    answer = ""
-    failure = ""
-    for line in stdout.decode(errors="replace").splitlines():
-        if not line.strip():
-            continue
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "item.completed":
-            item = event.get("item") or {}
-            if item.get("type") == "agent_message" and isinstance(item.get("text"), str):
-                answer = item["text"]
-        elif event.get("type") == "turn.failed":
-            failure = ((event.get("error") or {}).get("message") or "Codex завершил задачу с ошибкой.")
-
-    if proc.returncode != 0:
-        safe_stderr = stderr.decode(errors="replace")[-2000:]
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
+        raise HTTPException(status_code=502, detail="Не удалось запустить Codex App Server.") from exc
+    except Exception as exc:
+        if process and process.returncode is None:
+            process.kill()
+            await process.wait()
+        detail = str(exc)
         for secret in (XINGCHI_API_KEY, TOKEN, DATABASE_URL):
             if secret:
-                safe_stderr = safe_stderr.replace(secret, "[REDACTED]")
-        log.error("Codex CLI exited with status %s; stderr: %s", proc.returncode, safe_stderr)
-        raise HTTPException(status_code=502, detail=failure or "Codex CLI завершился с ошибкой.")
-    if not answer.strip():
-        raise HTTPException(status_code=502, detail=failure or "Codex не вернул текстовый ответ.")
-    return answer.strip()
-
+                detail = detail.replace(secret, "[REDACTED]")
+        log.error("Codex App Server failed: %s", detail[-4000:])
+        raise HTTPException(status_code=502, detail=detail[:1500] or "Codex App Server завершился с ошибкой.")
+    finally:
+        if stderr_task:
+            stderr_task.cancel()
+            try:
+                await stderr_task
+            except asyncio.CancelledError:
+                pass
 
 @app.get("/health")
 async def health():
@@ -298,17 +459,17 @@ async def run_agent_endpoint(
             restore_conflicts = await ensure_workspace(data.telegram_user_id, workspace)
             prompt = data.prompt.strip()
             if restore_conflicts:
-                conflict_list = "\\n".join(f"- {name}" for name in restore_conflicts)
+                conflict_list = "\n".join(f"- {name}" for name in restore_conflicts)
                 prompt = (
                     "FIRST, safely reconcile the restored user's saved workspace changes with the newer "
-                    "base-branch changes. Git left unresolved three-way merge conflicts in these files:\\n"
-                    f"{conflict_list}\\n\\n"
+                    "base-branch changes. Git left unresolved three-way merge conflicts in these files:\n"
+                    f"{conflict_list}\n\n"
                     "Inspect each conflicted file and its conflict markers. Preserve the intended functionality "
                     "from BOTH the saved workspace and the newer base branch; do not simply choose ours or theirs. "
                     "Resolve every conflict marker, keep the resulting implementation coherent, and stage each "
                     "resolved file with git add so the index no longer contains unmerged entries. Do not commit. "
-                    "After all conflicts are resolved, continue with the user's actual request below.\\n\\n"
-                    f"USER REQUEST:\\n{prompt}"
+                    "After all conflicts are resolved, continue with the user's actual request below.\n\n"
+                    f"USER REQUEST:\n{prompt}"
                 )
             reply = await run_codex(workspace, prompt)
 
