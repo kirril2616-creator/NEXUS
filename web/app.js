@@ -9,6 +9,8 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
 const history=[];
+const codexHistory=[];
+let codexLoaded=false;
 const save=()=>{
   localStorage.setItem("nexus_tasks",JSON.stringify(tasks));
   localStorage.setItem("nexus_notes",JSON.stringify(notes));
@@ -23,15 +25,17 @@ function toast(message){
 function go(view){
   document.querySelectorAll(".view").forEach(el=>el.classList.toggle("active",el.id==="view-"+view));
   document.querySelectorAll("[data-view]").forEach(el=>el.classList.toggle("active",el.dataset.view===view));
-  document.body.classList.toggle("chat-open",view==="assistant");
+  document.body.classList.toggle("chat-open",view==="assistant"||view==="codex");
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
   if(view==="assistant")requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
+  if(view==="codex"){if(!codexLoaded)loadCodexHistory();requestAnimationFrame(()=>$("codexInput").focus({preventScroll:true}));}
   window.scrollTo({top:0,behavior:"smooth"});
 }
 document.querySelectorAll("[data-view]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.view)));
 document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",()=>go(el.dataset.go)));
 $("chatBack").onclick=()=>go("home");
+$("codexBack").onclick=()=>go("home");
 
 function plural(n,one,few,many){
   const x=n%100, y=n%10;
@@ -157,3 +161,89 @@ $("clearChat").onclick=async()=>{
 document.querySelectorAll(".suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user)$("helloName").textContent=user.first_name||"пользователь";
 renderStats();renderTasks();renderNotes();loadHistory();
+
+
+async function loadCodexStatus(){
+  if(!initData){$("codexStatus").textContent="OPEN VIA TELEGRAM";return}
+  try{
+    const response=await fetch("/api/codex/status",{headers:{"X-Telegram-Init-Data":initData}});
+    const data=await response.json();
+    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    $("codexStatus").textContent=data.configured?"ONLINE":"SETUP REQUIRED";
+    $("codexStatus").title=data.configured?"Codex CLI connected":"Missing API key or Codex CLI";
+  }catch(error){$("codexStatus").textContent="OFFLINE"}
+}
+async function loadCodexHistory(){
+  if(!initData){
+    codexHistory.splice(0,codexHistory.length,{text:"Открой NEXUS через Telegram-бота, чтобы использовать Codex.",from:"bot"});
+    drawCodexHistory();return;
+  }
+  try{
+    const response=await fetch("/api/codex/history",{headers:{"X-Telegram-Init-Data":initData}});
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
+    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    codexHistory.splice(0,codexHistory.length,...(data.messages||[]).map(item=>({
+      text:item.text,from:item.role==="user"?"user":"bot"
+    })));
+    codexLoaded=true;drawCodexHistory();
+  }catch(error){
+    toast("Codex: не удалось загрузить историю: "+error.message);
+  }
+}
+function drawCodexHistory(){
+  const box=$("codexMessages");box.replaceChildren();
+  if(!codexHistory.length){
+    const welcome=document.createElement("div");welcome.className="welcome-message";
+    welcome.innerHTML="<div class='welcome-mark codex-mark'>⌘</div><h2>Codex на связи.</h2><p>Отдельный чат для кода, анализа и сложных задач.</p>";
+    box.append(welcome);return;
+  }
+  codexHistory.forEach(item=>{
+    const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
+    if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar codex-avatar";avatar.textContent="⌘";row.append(avatar)}
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
+    row.append(bubble);box.append(row);
+  });
+  box.scrollTop=box.scrollHeight;
+}
+async function sendCodexMessage(value){
+  const message=value.trim();if(!message)return;
+  const pending={text:"Codex обрабатывает запрос…",from:"bot",pending:true};
+  codexHistory.push({text:message,from:"user"},pending);drawCodexHistory();
+  const input=$("codexInput"),send=$("codexForm").querySelector("button");
+  input.disabled=true;send.disabled=true;
+  if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawCodexHistory();return}
+  try{
+    const response=await fetch("/api/codex/chat",{
+      method:"POST",
+      headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
+      body:JSON.stringify({message})
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
+    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
+    pending.text=data.reply||"Codex вернул пустой ответ.";
+  }catch(error){pending.text="Ошибка Codex: "+error.message}
+  pending.pending=false;input.disabled=false;send.disabled=false;drawCodexHistory();input.focus({preventScroll:true});
+}
+$("codexForm").onsubmit=event=>{
+  event.preventDefault();const input=$("codexInput"),value=input.value.trim();if(!value)return;
+  input.value="";sendCodexMessage(value);
+};
+$("clearCodexChat").onclick=async()=>{
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  const button=$("clearCodexChat");button.disabled=true;
+  try{
+    const response=await fetch("/api/codex/history",{
+      method:"DELETE",
+      headers:{"X-Telegram-Init-Data":initData}
+    });
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
+    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    codexHistory.splice(0,codexHistory.length);drawCodexHistory();toast("История Codex очищена");
+  }catch(error){toast("Не удалось очистить Codex: "+error.message)}
+  finally{button.disabled=false}
+};
+document.querySelectorAll(".codex-suggestion").forEach(el=>el.onclick=()=>sendCodexMessage(el.textContent));
+loadCodexStatus();
