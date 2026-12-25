@@ -60,7 +60,7 @@ async def lifespan(app: FastAPI):
         db_pool = None
 
 
-app = FastAPI(title="NEXUS Xingchi Codex Worker", version="2.0.0")
+app = FastAPI(title="NEXUS Xingchi Codex Worker", version="2.0.0", lifespan=lifespan)
 
 
 def require_internal_token(value: str | None) -> None:
