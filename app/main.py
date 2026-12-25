@@ -67,8 +67,9 @@ async def chat_handler(message: Message):
         return
     if not message.from_user or not message.text:
         return
-    if not settings.gemini_api_key:
-        await message.answer("Gemini пока не подключён. Проверь API-ключ в настройках сервера.")
+    bridge_configured = bool(settings.nexus_bridge_url and settings.nexus_bridge_token)
+    if not bridge_configured and not settings.gemini_api_key:
+        await message.answer("AI-провайдер не подключён. Проверь настройки сервера.")
         return
 
     user_id = message.from_user.id
@@ -171,11 +172,13 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    return {"reply": answer, "provider": "gemini"}
+    provider = "xingchi-codex" if settings.nexus_bridge_url and settings.nexus_bridge_token else "gemini"
+    return {"reply": answer, "provider": provider}
 
 @app.get("/health")
 async def health():
-    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token)}
+    provider = "xingchi-codex" if settings.nexus_bridge_url and settings.nexus_bridge_token else "gemini"
+    return {"status": "online", "service": "NEXUS AI", "bot_configured": bool(settings.telegram_bot_token), "ai_provider": provider}
 
 @app.post("/telegram/webhook")
 async def telegram_webhook(
