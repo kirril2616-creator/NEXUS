@@ -468,3 +468,18 @@ main{width:100%;max-width:none;margin:0 auto}
 @media(prefers-reduced-motion:reduce){
   .nexus-code-wall pre{animation:none;transform:none}
 }
+
+/* Dedicated Codex workspace */
+.codex-view .codex-model-label{height:36px;display:inline-flex;align-items:center;gap:8px;padding:0 13px;border:1px solid #ffffff25;border-radius:999px;background:#ffffff08;color:#eee;font:9px var(--mono);letter-spacing:.08em;white-space:nowrap}
+.codex-view .codex-model-label i{width:6px;height:6px;border-radius:50%;background:#fff;box-shadow:0 0 10px #fff}
+.codex-view .codex-welcome-mark{background:radial-gradient(circle at 34% 26%,#fff,#888 24%,#181818 68%);color:#050505;font:700 29px var(--display)}
+.codex-view .codex-avatar{background:#eee;color:#050505}
+.codex-view .codex-compose{border-color:#ffffff45}
+.codex-view #codexSend{width:44px;height:44px;flex:0 0 44px;border:0;border-radius:50%;background:#fff;color:#000;font-size:23px}
+.codex-view #codexSend:disabled{opacity:.4}
+.codex-view .codex-suggestions .suggestion{border-color:#ffffff30}
+.codex-view .codex-suggestions .suggestion:hover{border-color:#fff;color:#fff}
+@media(max-width:680px){
+  .codex-view .codex-model-label{height:31px;padding:0 8px;font-size:7px;gap:5px}
+  .codex-view #codexSend{width:38px;height:38px;flex-basis:38px}
+}
