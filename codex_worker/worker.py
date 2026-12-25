@@ -1,4 +1,5 @@
 import asyncio
+import grp
 import hmac
 import json
 import logging
@@ -57,6 +58,13 @@ async def lifespan(app: FastAPI):
                 updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        await conn.execute("CREATE SEQUENCE IF NOT EXISTS nexus_codex_uid_seq START WITH 20000")
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_codex_identities (
+                telegram_user_id BIGINT PRIMARY KEY,
+                unix_uid INTEGER NOT NULL UNIQUE
+            )
+        """)
     TENANT_HOME_ROOT.mkdir(parents=True, exist_ok=True)
     log.info("Codex workspace database connected")
     log.info("Codex CLI check: installed=%s path=%s", bool(shutil.which("codex")), shutil.which("codex") or "missing")
@@ -79,13 +87,61 @@ def toml_string(value: str) -> str:
 
 
 async def ensure_codex_identity(user_id: int, root: Path):
-    """Give each tenant a separate unprivileged Unix identity and private home."""
+    """Give each tenant a stable Unix UID and a private filesystem home."""
+    if not db_pool:
+        raise RuntimeError("Workspace database is unavailable")
+    async with db_pool.acquire() as conn:
+        async with conn.transaction():
+            uid = await conn.fetchval(
+                "SELECT unix_uid FROM nexus_codex_identities WHERE telegram_user_id = $1",
+                user_id,
+            )
+            if uid is None:
+                uid = await conn.fetchval("SELECT nextval('nexus_codex_uid_seq')")
+                await conn.execute(
+                    "INSERT INTO nexus_codex_identities (telegram_user_id, unix_uid) VALUES ($1, $2)",
+                    user_id, uid,
+                )
+
+    uid = int(uid)
     username = f"nexus-codex-{user_id}"
     try:
         account = pwd.getpwnam(username)
+        if account.pw_uid != uid or account.pw_gid != uid:
+            raise RuntimeError("Existing Codex Unix account does not match its persistent tenant UID")
     except KeyError:
+        try:
+            existing_uid = pwd.getpwuid(uid)
+        except KeyError:
+            existing_uid = None
+        if existing_uid is not None and existing_uid.pw_name != username:
+            raise RuntimeError("Persistent Codex tenant UID is already assigned to another system account")
+
+        try:
+            existing_group = grp.getgrgid(uid)
+        except KeyError:
+            existing_group = None
+        if existing_group is None:
+            proc = await asyncio.create_subprocess_exec(
+                "groupadd", "--gid", str(uid), username,
+                stdin=asyncio.subprocess.DEVNULL,
+                stdout=asyncio.subprocess.PIPE,
+                stderr=asyncio.subprocess.PIPE,
+            )
+            _, error = await proc.communicate()
+            if proc.returncode:
+                try:
+                    existing_group = grp.getgrgid(uid)
+                except KeyError as exc:
+                    raise RuntimeError(
+                        "Could not create isolated Codex group: " + error.decode(errors="replace")[-1000:]
+                    ) from exc
+        elif existing_group.gr_name != username:
+            raise RuntimeError("Persistent Codex tenant GID is already assigned to another system group")
+
         proc = await asyncio.create_subprocess_exec(
-            "useradd", "--system", "--no-create-home", "--shell", "/usr/sbin/nologin", username,
+            "useradd", "--no-create-home", "--uid", str(uid), "--gid", str(uid),
+            "--shell", "/usr/sbin/nologin", username,
             stdin=asyncio.subprocess.DEVNULL,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -100,25 +156,24 @@ async def ensure_codex_identity(user_id: int, root: Path):
                 ) from exc
         else:
             account = pwd.getpwnam(username)
+        if account.pw_uid != uid or account.pw_gid != uid:
+            raise RuntimeError("Created Codex Unix account does not match its persistent tenant UID")
 
     tenant_home = TENANT_HOME_ROOT / str(user_id)
     tenant_home.mkdir(parents=True, exist_ok=True)
     # The worker remains root for database and Git bookkeeping. Codex itself
-    # runs as this tenant-only UID and cannot traverse another tenant's 0700 dir.
+    # runs under a stable tenant-only UID and cannot traverse another tenant's 0700 dir.
     for base, dirs, files in os.walk(root, followlinks=False):
         os.chown(base, account.pw_uid, account.pw_gid)
         for name in dirs:
-            path = os.path.join(base, name)
-            os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+            os.chown(os.path.join(base, name), account.pw_uid, account.pw_gid, follow_symlinks=False)
         for name in files:
-            path = os.path.join(base, name)
-            os.chown(path, account.pw_uid, account.pw_gid, follow_symlinks=False)
+            os.chown(os.path.join(base, name), account.pw_uid, account.pw_gid, follow_symlinks=False)
     os.chown(root, account.pw_uid, account.pw_gid)
     os.chmod(root, 0o700)
     os.chown(tenant_home, account.pw_uid, account.pw_gid)
     os.chmod(tenant_home, 0o700)
     return account, tenant_home
-
 
 def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict[str, str], str]:
     if not XINGCHI_API_KEY:
@@ -270,7 +325,6 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         f"--regid={account.pw_gid}",
         "--clear-groups",
         "--no-new-privs",
-        "--bounding-set=-all",
         "--",
         "codex", "app-server", "--listen", "stdio://",
     ]
