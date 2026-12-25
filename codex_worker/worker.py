@@ -181,7 +181,7 @@ def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict
     tenant_home.mkdir(parents=True, exist_ok=True)
     proxy_token = secrets.token_urlsafe(32)
     proxy_tokens[proxy_token] = user_id
-    proxy_base = f"http://127.0.0.1:{os.getenv('PORT', '10000')}/xingchi/v1"
+    proxy_base = f"http://127.0.0.1:{os.getenv('PORT', '10000')}/xingchi"
     config = [
         'model_provider = "OpenAI"',
         f"model = {toml_string(CODEX_MODEL)}",
@@ -195,7 +195,7 @@ def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict
         "[model_providers.OpenAI]",
         'name = "OpenAI"',
         f"base_url = {toml_string(proxy_base)}",
-        f"model_catalog_url = {toml_string(proxy_base + '/models')}",
+        f"model_catalog_url = {toml_string(proxy_base + '/v1/models')}",
         'wire_api = "responses"',
         "supports_websockets = false",
         "requires_openai_auth = false",
@@ -558,7 +558,7 @@ async def xingchi_proxy(path: str, request: Request):
     if not XINGCHI_API_KEY:
         raise HTTPException(status_code=503, detail="Xingchi is not configured")
 
-    upstream_url = f"https://api.xingchiapi.com/v1/{path}"
+    upstream_url = f"https://api.xingchiapi.com/{path}"
     if request.url.query:
         upstream_url += "?" + request.url.query
     excluded = {
