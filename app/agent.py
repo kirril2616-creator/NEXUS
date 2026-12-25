@@ -20,8 +20,9 @@ def ask_via_nexus_bridge(message: str, context: dict) -> str:
 
     url = settings.nexus_bridge_url.rstrip("/") + "/v1/chat"
     user_id = context.get("telegram_id", "default")
+    conversation_text = message[-10_000:]
     payload = json.dumps({
-        "message": f"{SYSTEM_PROMPT}\n\nИстория диалога:\n{message}",
+        "message": f"{SYSTEM_PROMPT}\n\nИстория диалога:\n{conversation_text}",
         "conversationId": f"nexus-{user_id}",
     }).encode("utf-8")
     request = Request(
