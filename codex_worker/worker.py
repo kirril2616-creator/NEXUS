@@ -1161,15 +1161,25 @@ async def run_agent_endpoint(
             raise HTTPException(status_code=404, detail="Codex job not found")
         return {"job_id": str(job_id), "status": existing["status"]}
 
-    await db_pool.execute(
+    inserted = await db_pool.fetchval(
         """
         INSERT INTO nexus_codex_jobs (id, telegram_user_id, status)
         VALUES ($1, $2, 'queued')
         ON CONFLICT (id) DO NOTHING
+        RETURNING id
         """,
         job_id,
         data.telegram_user_id,
     )
+    if inserted is None:
+        existing = await db_pool.fetchrow(
+            "SELECT telegram_user_id, status FROM nexus_codex_jobs WHERE id = $1",
+            job_id,
+        )
+        if not existing or int(existing["telegram_user_id"]) != data.telegram_user_id:
+            raise HTTPException(status_code=404, detail="Codex job not found")
+        return {"job_id": str(job_id), "status": existing["status"]}
+
     active_jobs[str(job_id)] = asyncio.create_task(run_agent_job(job_id, data))
     log.info("Codex job queued: %s", job_id)
     return {"job_id": str(job_id), "status": "queued"}
