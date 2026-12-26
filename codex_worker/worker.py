@@ -123,7 +123,7 @@ def describe_xingchi_error(status: int, headers, body: bytes) -> str:
     for secret in (XINGCHI_API_KEY, TOKEN, DATABASE_URL):
         if secret:
             detail = detail.replace(secret, "[REDACTED]")
-    detail = re.sub(r"(?i)(bearer\s+)[^\s"'<>]+", r"\1[REDACTED]", detail)
+    detail = re.sub(r"(?i)bearer\s+\S+", "Bearer [REDACTED]", detail)
     detail = detail[:2000]
     return f"status={status} headers={json.dumps(useful_headers, ensure_ascii=False)} body={detail}"
 
