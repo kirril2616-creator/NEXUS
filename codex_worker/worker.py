@@ -27,8 +27,6 @@ log = logging.getLogger("nexus-codex-worker")
 
 TOKEN = os.getenv("NEXUS_CODEX_WORKER_TOKEN", "")
 DATABASE_URL = os.getenv("DATABASE_URL", "")
-REPO_URL = os.getenv("CODEX_REPO_URL", "https://github.com/kirril2616-creator/NEXUS.git")
-BASE_BRANCH = os.getenv("CODEX_BASE_BRANCH", "codex-agent-integration")
 DATA_DIR = Path(os.getenv("CODEX_DATA_DIR", "/data/nexus-codex"))
 WORKSPACES = DATA_DIR / "workspaces"
 TENANT_HOME_ROOT = DATA_DIR / "tenants"
@@ -298,11 +296,11 @@ def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict
         'model_provider = "OpenAI"',
         f"model = {toml_string(CODEX_MODEL)}",
         f"review_model = {toml_string(CODEX_REVIEW_MODEL)}",
-        'web_search = "live"',
+        'web_search = "disabled"',
         'approval_policy = "never"',
         "",
         "[sandbox_workspace_write]",
-        "network_access = true",
+        "network_access = false",
         "",
         "[model_providers.OpenAI]",
         'name = "OpenAI"',
@@ -600,19 +598,58 @@ def build_request_diff(
     return changed, "".join(diff_lines), stat
 
 async def ensure_workspace(user_id: int, path: Path) -> list[str]:
-    if not (path / ".git").is_dir():
-        path.parent.mkdir(parents=True, exist_ok=True)
+    """Create a clean scratch Git repository; never clone or mount the NEXUS project."""
+    marker = path / ".git" / "config"
+    is_scratch = False
+    if marker.is_file():
+        mode_code, mode, _ = await run_command(
+            ["git", "config", "--local", "--get", "nexus.workspace"], path, timeout=15
+        )
+        is_scratch = mode_code == 0 and mode.strip() == "scratch"
+
+    if not is_scratch:
+        if path.exists():
+            archive_root = DATA_DIR / "retired-nexus-workspaces"
+            archive_root.mkdir(parents=True, exist_ok=True, mode=0o700)
+            os.chmod(archive_root, 0o700)
+            archived = archive_root / f"{user_id}-{uuid.uuid4().hex[:8]}"
+            shutil.move(str(path), str(archived))
+        path.mkdir(parents=True, exist_ok=True)
         code, out, err = await run_command(
-            ["git", "clone", "--single-branch", "--branch", BASE_BRANCH, REPO_URL, str(path)],
-            path.parent, timeout=180,
+            ["git", "init", "--initial-branch=main"], path, timeout=30
         )
         if code:
-            log.error("git clone failed: %s %s", out[-500:], err[-500:])
-            raise HTTPException(status_code=502, detail="Не удалось клонировать рабочую копию NEXUS.")
+            log.error("scratch git init failed: %s %s", out[-500:], err[-500:])
+            raise HTTPException(status_code=500, detail="Не удалось создать изолированное рабочее пространство Codex.")
+        setup = [
+            (["git", "config", "--local", "nexus.workspace", "scratch"], "workspace marker"),
+            (["git", "config", "--local", "user.name", "Codex Scratch Workspace"], "git author"),
+            (["git", "config", "--local", "user.email", "codex-scratch@localhost"], "git email"),
+        ]
+        for command, label in setup:
+            code, out, err = await run_command(command, path, timeout=15)
+            if code:
+                raise HTTPException(status_code=500, detail=f"Не удалось настроить scratch workspace ({label}): " + err[-500:])
+        (path / "README.md").write_text(
+            "# Codex Scratch Workspace\\n\\n"
+            "Пустая изолированная рабочая среда. Репозитории NEXUS, GitHub и Render сюда не подключены.\\n",
+            encoding="utf-8",
+        )
+        code, out, err = await run_command(["git", "add", "README.md"], path, timeout=20)
+        if code:
+            raise HTTPException(status_code=500, detail="Не удалось подготовить scratch workspace: " + err[-500:])
+        code, out, err = await run_command(
+            ["git", "commit", "-m", "Initialize isolated scratch workspace"], path, timeout=30
+        )
+        if code:
+            raise HTTPException(status_code=500, detail="Не удалось инициализировать scratch workspace: " + err[-500:])
+        if db_pool:
+            await db_pool.execute(
+                "DELETE FROM nexus_codex_workspaces WHERE telegram_user_id = $1", user_id
+            )
+    else:
         await restore_saved_patch(user_id, path)
 
-    # A previous request may have left an unresolved merge in the persistent
-    # workspace. Detect it on every request, not only immediately after clone.
     code, conflicts, err = await run_command(
         ["git", "diff", "--name-only", "--diff-filter=U"], path, timeout=30
     )
@@ -774,7 +811,7 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                 "model": CODEX_MODEL,
                 "cwd": str(root),
                 "approvalPolicy": "never",
-                "sandbox": "danger-full-access",
+                "sandbox": "workspace-write",
             },
         })
         thread_result = await wait_for_response(1)
@@ -794,7 +831,7 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                 "approvalPolicy": "never",
                 "sandboxPolicy": {
                     "type": "externalSandbox",
-                    "networkAccess": "enabled",
+                    "networkAccess": "disabled",
                 },
             },
         })
@@ -976,7 +1013,6 @@ async def health():
         "xingchi_configured": bool(XINGCHI_API_KEY),
         "model": CODEX_MODEL,
         "database_configured": db_pool is not None,
-        "repository_configured": bool(REPO_URL),
     }
 
 
@@ -990,7 +1026,6 @@ async def execute_codex_request(data: RunRequest):
     if not db_pool:
         log.error("Codex preflight failed: workspace database pool is unavailable")
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
-    if not REPO_URL.startswith("https://github.com/"):
         raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
     user_key = str(data.telegram_user_id)
@@ -1023,11 +1058,11 @@ async def execute_codex_request(data: RunRequest):
             reply = await run_codex(
                 workspace,
                 (
-                    "You are the coding agent inside NEXUS. Only modify repository files when the user's "
+                    "You are an isolated coding agent in a blank scratch workspace with no connected project repository. Never access or attempt to retrieve NEXUS source code, GitHub repositories, Render services, deployment data, environment variables, or credentials. Only modify workspace files when the user's "
                     "request actually requires code or file changes. For greetings, explanations, questions, "
                     "and other conversational requests, answer normally without changing any files. "
                     "Never create or leave Git conflict markers in files. "
-                    "Do not commit, push, reset, clean, switch branches, or rewrite Git history. "
+                    "Do not commit, push, reset, clean, switch branches, add Git remotes, or rewrite Git history. "
                     "Keep all changes as uncommitted workspace edits and never discard pre-existing user changes.\n\n"
                     f"USER REQUEST:\n{prompt}"
                 ),
@@ -1148,7 +1183,6 @@ async def run_agent_endpoint(
         raise HTTPException(status_code=503, detail="Codex CLI is not installed or is missing from PATH on the worker")
     if not db_pool:
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
-    if not REPO_URL.startswith("https://github.com/"):
         raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
     job_id = data.request_id
