@@ -54,6 +54,33 @@ async def connect(database_url: str) -> None:
                 last_seen_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
             )
         """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_codex_access_control (
+                telegram_user_id BIGINT PRIMARY KEY,
+                violation_count INTEGER NOT NULL DEFAULT 0,
+                banned_until TIMESTAMPTZ,
+                permanent_ban BOOLEAN NOT NULL DEFAULT FALSE,
+                last_rule TEXT NOT NULL DEFAULT '',
+                last_reason TEXT NOT NULL DEFAULT '',
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_codex_violations (
+                id BIGSERIAL PRIMARY KEY,
+                telegram_user_id BIGINT NOT NULL,
+                rule_code TEXT NOT NULL,
+                reason TEXT NOT NULL,
+                violation_number INTEGER NOT NULL,
+                permanent_ban BOOLEAN NOT NULL DEFAULT FALSE,
+                banned_until TIMESTAMPTZ,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            CREATE INDEX IF NOT EXISTS idx_nexus_codex_violations_user_created
+            ON nexus_codex_violations (telegram_user_id, created_at DESC)
+        """)
         # Preserve access for the two most recently active Telegram accounts.
         # This seeds the cap once from existing usage without admitting new accounts.
         await conn.execute("""
@@ -144,6 +171,89 @@ async def claim_access_slot(user_id: int) -> bool:
                 user_id,
             )
             return True
+
+
+async def get_codex_ban(user_id: int) -> dict:
+    """Return Codex-only restriction state for one Telegram account."""
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    row = await _pool.fetchrow("""
+        SELECT violation_count, banned_until, permanent_ban, last_rule, last_reason
+        FROM nexus_codex_access_control
+        WHERE telegram_user_id = $1
+    """, user_id)
+    if not row:
+        return {"banned": False, "permanent": False, "violations": 0, "banned_until": None}
+    from datetime import datetime, timezone
+    active = bool(row["permanent_ban"]) or bool(
+        row["banned_until"] and row["banned_until"] > datetime.now(timezone.utc)
+    )
+    return {
+        "banned": active,
+        "permanent": bool(row["permanent_ban"]),
+        "violations": int(row["violation_count"]),
+        "banned_until": row["banned_until"].isoformat() if row["banned_until"] else None,
+        "last_rule": row["last_rule"],
+        "last_reason": row["last_reason"],
+    }
+
+
+async def register_codex_violation(
+    user_id: int,
+    rule_code: str,
+    reason: str,
+    duration_seconds: int | None = 7200,
+) -> dict:
+    """Atomically escalate repeat Codex violations to a permanent Telegram-ID ban."""
+    if _pool is None:
+        raise RuntimeError("Database is not connected")
+    async with _pool.acquire() as conn:
+        async with conn.transaction():
+            await conn.execute(
+                "SELECT pg_advisory_xact_lock(8182, hashtext($1::text))", str(user_id)
+            )
+            previous = await conn.fetchrow("""
+                SELECT violation_count, permanent_ban
+                FROM nexus_codex_access_control
+                WHERE telegram_user_id = $1
+                FOR UPDATE
+            """, user_id)
+            violation_number = int(previous["violation_count"]) + 1 if previous else 1
+            permanent = bool(previous and previous["permanent_ban"]) or violation_number >= 2 or duration_seconds is None
+            if permanent:
+                banned_until = None
+            else:
+                banned_until = await conn.fetchval(
+                    "SELECT NOW() + ($1 * INTERVAL '1 second')", max(7200, int(duration_seconds))
+                )
+            await conn.execute("""
+                INSERT INTO nexus_codex_access_control (
+                    telegram_user_id, violation_count, banned_until, permanent_ban,
+                    last_rule, last_reason, updated_at
+                )
+                VALUES ($1, $2, $3, $4, $5, $6, NOW())
+                ON CONFLICT (telegram_user_id) DO UPDATE SET
+                    violation_count = EXCLUDED.violation_count,
+                    banned_until = EXCLUDED.banned_until,
+                    permanent_ban = EXCLUDED.permanent_ban,
+                    last_rule = EXCLUDED.last_rule,
+                    last_reason = EXCLUDED.last_reason,
+                    updated_at = NOW()
+            """, user_id, violation_number, banned_until, permanent, rule_code[:60], reason[:300])
+            await conn.execute("""
+                INSERT INTO nexus_codex_violations (
+                    telegram_user_id, rule_code, reason, violation_number, permanent_ban, banned_until
+                )
+                VALUES ($1, $2, $3, $4, $5, $6)
+            """, user_id, rule_code[:60], reason[:300], violation_number, permanent, banned_until)
+    return {
+        "banned": True,
+        "permanent": permanent,
+        "violations": violation_number,
+        "banned_until": banned_until.isoformat() if banned_until else None,
+        "last_rule": rule_code,
+        "last_reason": reason,
+    }
 
 
 async def get_history(user_id: int, limit: int = 100, provider: str = "gemini") -> list[dict[str, str]]:
