@@ -1,4 +1,5 @@
 import os
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -7,7 +8,42 @@ from codex_worker.worker import (
     build_request_diff,
     ensure_private_directory,
     write_private_config,
+    run_command,
 )
+
+
+
+class CommandEnvironmentTests(unittest.IsolatedAsyncioTestCase):
+    async def test_git_helper_does_not_inherit_worker_secrets(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            script = (
+                "import os; "
+                "print('|'.join(key for key in "
+                "('XINGCHI_API_KEY', 'NEXUS_CODEX_WORKER_TOKEN', 'DATABASE_URL') "
+                "if key in os.environ))"
+            )
+            previous = {
+                "XINGCHI_API_KEY": "test-secret",
+                "NEXUS_CODEX_WORKER_TOKEN": "test-token",
+                "DATABASE_URL": "postgres://test",
+            }
+            from unittest.mock import patch
+            with patch.dict(os.environ, previous):
+                code, output, error = await run_command(
+                    [sys.executable, "-c", script], Path(temporary)
+                )
+            self.assertEqual(code, 0, error)
+            self.assertEqual(output.strip(), "")
+
+    async def test_large_command_output_is_not_truncated_by_default_limit(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            code, output, error = await run_command(
+                [sys.executable, "-c", "print('x' * 20000)"],
+                Path(temporary),
+                max_output_chars=25000,
+            )
+            self.assertEqual(code, 0, error)
+            self.assertEqual(len(output.strip()), 20000)
 
 
 class WorkspaceDiffTests(unittest.TestCase):
