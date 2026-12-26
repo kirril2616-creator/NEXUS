@@ -891,7 +891,26 @@ function drawCodexWorkspace(){
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar codex-avatar";avatar.textContent="⌘";row.append(avatar)}
     const wrap=document.createElement("div");wrap.className="message-wrap";
     const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
-    wrap.append(bubble);row.append(wrap);box.append(row);
+    wrap.append(bubble);
+    if(item.from!=="user"&&!item.pending&&item.text){
+      const actions=document.createElement("div");actions.className="codex-copy-actions";
+      const copy=document.createElement("button");copy.type="button";copy.className="codex-copy-button";copy.textContent="⧉  Копировать текст";
+      copy.onclick=async()=>{
+        try{
+          if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(item.text);
+          else throw new Error("Clipboard API unavailable");
+          copy.textContent="✓  Скопировано";
+        }catch{
+          const area=document.createElement("textarea");area.value=item.text;area.setAttribute("readonly","");
+          area.style.position="fixed";area.style.left="-9999px";document.body.append(area);area.select();
+          let copied=false;try{copied=document.execCommand("copy")}catch{}
+          area.remove();copy.textContent=copied?"✓  Скопировано":"Не удалось скопировать";
+        }
+        setTimeout(()=>copy.textContent="⧉  Копировать текст",1800);
+      };
+      actions.append(copy);wrap.append(actions);
+    }
+    row.append(wrap);box.append(row);
   });
   box.scrollTop=box.scrollHeight;
 }
