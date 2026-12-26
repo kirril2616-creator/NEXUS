@@ -52,7 +52,10 @@ async def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
 
 
 async def codex_user(user: dict = Depends(current_user)) -> dict:
-    """Allow every NEXUS user to use Codex unless their Telegram ID is banned."""
+    """Allow the configured NEXUS admin to bypass Codex bans; enforce bans for everyone else."""
+    settings = get_settings()
+    if settings.admin_telegram_id and int(user["id"]) == settings.admin_telegram_id:
+        return user
     if not database.ready():
         raise HTTPException(status_code=503, detail="База ограничений Codex временно недоступна.")
     state = await database.get_codex_ban(int(user["id"]))
