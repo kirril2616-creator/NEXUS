@@ -1,5 +1,6 @@
 import asyncio
 import difflib
+import errno
 import grp
 import hmac
 import json
@@ -177,6 +178,55 @@ async def ensure_codex_identity(user_id: int, root: Path):
     os.chmod(tenant_home, 0o700)
     return account, tenant_home
 
+
+def ensure_private_directory(path: Path, uid: int, gid: int) -> Path:
+    """Open or create a tenant directory without ever following a symlink."""
+    flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+    for _ in range(5):
+        try:
+            fd = os.open(path, flags)
+        except FileNotFoundError:
+            try:
+                os.mkdir(path, 0o700)
+            except FileExistsError:
+                continue
+            continue
+        except OSError as exc:
+            if exc.errno not in {errno.ELOOP, errno.ENOTDIR}:
+                raise
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+            continue
+        try:
+            os.fchown(fd, uid, gid)
+            os.fchmod(fd, 0o700)
+        finally:
+            os.close(fd)
+        return path
+    raise RuntimeError(f"Could not safely prepare private directory: {path.name}")
+
+
+def write_private_config(path: Path, content: str, uid: int, gid: int) -> None:
+    """Atomically replace a tenant config without following a planted symlink."""
+    temporary = path.parent / f".{path.name}.{secrets.token_hex(16)}.tmp"
+    flags = os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    fd = os.open(temporary, flags, 0o600)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as stream:
+            stream.write(content)
+            stream.flush()
+            os.fchown(stream.fileno(), uid, gid)
+            os.fchmod(stream.fileno(), 0o600)
+        os.replace(temporary, path)
+    finally:
+        try:
+            os.unlink(temporary)
+        except FileNotFoundError:
+            pass
+
+
 def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict[str, str], str]:
     if not XINGCHI_API_KEY:
         raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
@@ -211,12 +261,10 @@ def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict
         "",
     ]
     config_path = tenant_home / "config.toml"
-    config_path.write_text("\n".join(config), encoding="utf-8")
-    config_path.chmod(0o600)
-    os.chown(config_path, account.pw_uid, account.pw_gid)
-    private_tmp = tenant_home / "tmp"
-    private_tmp.mkdir(mode=0o700, exist_ok=True)
-    os.chown(private_tmp, account.pw_uid, account.pw_gid)
+    write_private_config(config_path, "\n".join(config), account.pw_uid, account.pw_gid)
+    private_tmp = ensure_private_directory(
+        tenant_home / "tmp", account.pw_uid, account.pw_gid
+    )
     env = {
         "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
         "HOME": str(tenant_home),
