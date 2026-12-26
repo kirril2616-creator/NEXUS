@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import pwd
+import re
 import secrets
 import shutil
 import signal
@@ -16,7 +17,7 @@ from pathlib import Path
 import asyncpg
 import httpx
 from fastapi import FastAPI, Header, HTTPException, Request
-from fastapi.responses import StreamingResponse
+from fastapi.responses import Response, StreamingResponse
 from starlette.background import BackgroundTask
 from pydantic import BaseModel, Field
 
@@ -87,6 +88,44 @@ def require_internal_token(value: str | None) -> None:
 
 def toml_string(value: str) -> str:
     return json.dumps(value, ensure_ascii=False)
+
+
+def describe_xingchi_error(status: int, headers, body: bytes) -> str:
+    """Return bounded, redacted diagnostics for an upstream error response."""
+    useful_headers = {}
+    for key, value in headers.items():
+        lowered = key.lower()
+        if lowered in {
+            "request-id", "x-request-id", "retry-after", "cf-ray",
+            "x-ratelimit-limit", "x-ratelimit-remaining", "x-ratelimit-reset",
+        }:
+            useful_headers[lowered] = str(value)[:200]
+
+    try:
+        payload = json.loads(body.decode("utf-8", errors="replace"))
+    except (TypeError, ValueError):
+        payload = None
+
+    if isinstance(payload, dict):
+        error = payload.get("error", payload)
+        if isinstance(error, dict):
+            fields = {
+                key: error[key]
+                for key in ("type", "code", "message")
+                if isinstance(error.get(key), (str, int, float))
+            }
+            detail = json.dumps(fields or {"response": payload}, ensure_ascii=False)
+        else:
+            detail = json.dumps({"error": str(error)}, ensure_ascii=False)
+    else:
+        detail = body.decode("utf-8", errors="replace")
+
+    for secret in (XINGCHI_API_KEY, TOKEN, DATABASE_URL):
+        if secret:
+            detail = detail.replace(secret, "[REDACTED]")
+    detail = re.sub(r"(?i)(bearer\\s+)[^\\s\\\"'<>]+", r"\\1[REDACTED]", detail)
+    detail = detail[:2000]
+    return f"status={status} headers={json.dumps(useful_headers, ensure_ascii=False)} body={detail}"
 
 
 async def ensure_codex_identity(user_id: int, root: Path):
@@ -874,6 +913,25 @@ async def xingchi_proxy(path: str, request: Request):
     async def close_upstream():
         await upstream.aclose()
         await client.aclose()
+
+    if upstream.status_code >= 400:
+        # Preserve the raw error body for Codex while recording only bounded,
+        # allowlisted, secret-redacted diagnostics. Never log request payloads.
+        error_body = b"".join([chunk async for chunk in upstream.aiter_raw()])
+        log.error(
+            "Xingchi upstream returned an error: %s",
+            describe_xingchi_error(upstream.status_code, upstream.headers, error_body),
+        )
+        await close_upstream()
+        error_headers = {
+            key: value for key, value in response_headers.items()
+            if key.lower() not in {"content-length", "content-encoding"}
+        }
+        return Response(
+            content=error_body,
+            status_code=upstream.status_code,
+            headers=error_headers,
+        )
 
     return StreamingResponse(
         upstream.aiter_raw(),
