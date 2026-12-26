@@ -1184,7 +1184,6 @@ async def run_agent_endpoint(
         raise HTTPException(status_code=503, detail="Codex CLI is not installed or is missing from PATH on the worker")
     if not db_pool:
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
-        raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
     job_id = data.request_id
     existing = await db_pool.fetchrow(
