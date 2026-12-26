@@ -1,4 +1,5 @@
 import os
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -44,6 +45,27 @@ class CommandEnvironmentTests(unittest.IsolatedAsyncioTestCase):
             )
             self.assertEqual(code, 0, error)
             self.assertEqual(len(output.strip()), 20000)
+
+
+    async def test_git_diff_uses_builtin_diff_without_external_program(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            subprocess.run(["git", "init", "-q"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.email", "codex-test@example.invalid"], cwd=root, check=True)
+            subprocess.run(["git", "config", "user.name", "Codex Test"], cwd=root, check=True)
+            target = root / "example.txt"
+            target.write_text("before\\n", encoding="utf-8")
+            subprocess.run(["git", "add", "example.txt"], cwd=root, check=True)
+            subprocess.run(["git", "commit", "-qm", "test"], cwd=root, check=True)
+            target.write_text("after\\n", encoding="utf-8")
+
+            code, output, error = await run_command(
+                ["git", "diff", "HEAD", "--"], root, timeout=30
+            )
+
+            self.assertEqual(code, 0, error)
+            self.assertIn("-before", output)
+            self.assertIn("+after", output)
 
 
 class WorkspaceDiffTests(unittest.TestCase):
