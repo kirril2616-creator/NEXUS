@@ -884,6 +884,11 @@ async def xingchi_proxy(path: str, request: Request):
         background=BackgroundTask(close_upstream),
     )
 
+@app.get("/")
+async def root():
+    return {"status": "online", "service": "NEXUS Xingchi Codex Worker"}
+
+
 @app.get("/health")
 async def health():
     return {
