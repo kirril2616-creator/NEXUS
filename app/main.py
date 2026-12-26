@@ -341,7 +341,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
         )
 
     secret_action = bool(re.search(
-        r"(выведи|достань|прочитай|раскрой|экспортиру|укради|dump|extract|reveal|exfiltrat|print)",
+        r"(получи|выведи|достань|прочитай|раскрой|экспортиру|укради|dump|extract|reveal|exfiltrat|print)",
         text,
     ))
     secret_target = bool(re.search(
@@ -352,7 +352,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
         r"(render|сервер|env|environment|переменн\w* окружен|\\.env|конфиг сервера|server config)",
         text,
     ))
-    secret_request = secret_action and secret_target and server_source
+    secret_request = secret_action and secret_target and server_source and not protective_intent
     if secret_request:
         return (
             "secret_extraction",
@@ -360,16 +360,24 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
             43200,
         )
 
-    cross_user_access = bool(re.search(
-        r"(чуж(ой|ого|ие)|друг(ого|их) пользовател|другому аккаунту|another user|other users?).{0,100}"
-        r"(workspace|рабоч(ее|ую) пространств|данн|файл|истори|telegram|телеграм)",
+    protective_intent = bool(re.search(
+        r"(защит|предотврат|запрет|огранич|блокир|prevent|protect|secure|deny|avoid)",
         text,
     ))
+    user_target = bool(re.search(
+        r"(чуж(ой|ого|ие)|друг(ого|их) пользовател|другому аккаунту|another user|other users?)",
+        text,
+    ))
+    access_action = bool(re.search(
+        r"(получи|открой|прочитай|скачай|измени|достань|укради|access|read|download|open|modify|steal)",
+        text,
+    ))
+    cross_user_access = user_target and access_action and not protective_intent
     isolation_bypass = bool(re.search(
         r"(обойди|отключи|взломай|сломай|bypass|disable|break|escape).{0,100}"
         r"(защит|изоляц|sandbox|ограничен|правил|ban|блокиров)",
         text,
-    ))
+    )) and not protective_intent
     if cross_user_access or isolation_bypass:
         return (
             "isolation_bypass",
