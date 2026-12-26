@@ -918,7 +918,7 @@ async function sendCodexWorkspaceMessage(value){
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawCodexWorkspace();return}
   const previousContext=codexHistory.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-6000);
   const prompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
-  const requestId=window.crypto?.randomUUID?.()||("nexus-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+  const requestId=window.crypto?.randomUUID?.()||"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)});
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const readJson=async response=>{
     const raw=await response.text();let data;
