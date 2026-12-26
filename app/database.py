@@ -224,7 +224,8 @@ async def register_codex_violation(
                 banned_until = None
             else:
                 banned_until = await conn.fetchval(
-                    "SELECT NOW() + ($1 * INTERVAL '1 second')", max(7200, int(duration_seconds))
+                    "SELECT NOW() + make_interval(secs => $1::double precision)",
+                    float(max(7200, int(duration_seconds))),
                 )
             await conn.execute("""
                 INSERT INTO nexus_codex_access_control (
