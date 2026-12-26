@@ -310,15 +310,13 @@ async def run_command(
         "GIT_TERMINAL_PROMPT": "0",
         "GIT_CONFIG_NOSYSTEM": "1",
         "GIT_CONFIG_GLOBAL": "/dev/null",
-        "GIT_CONFIG_COUNT": "4",
+        "GIT_CONFIG_COUNT": "3",
         "GIT_CONFIG_KEY_0": "safe.directory",
         "GIT_CONFIG_VALUE_0": str(cwd),
         "GIT_CONFIG_KEY_1": "core.hooksPath",
         "GIT_CONFIG_VALUE_1": "/dev/null",
         "GIT_CONFIG_KEY_2": "core.fsmonitor",
         "GIT_CONFIG_VALUE_2": "false",
-        "GIT_CONFIG_KEY_3": "diff.external",
-        "GIT_CONFIG_VALUE_3": "",
     }
     proc = await asyncio.create_subprocess_exec(
         *command,
