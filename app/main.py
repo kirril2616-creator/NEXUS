@@ -27,7 +27,7 @@ from google.genai import types
 from .agent import ask_nexus, SYSTEM_PROMPT, calendar_model_request, calendar_model_finish
 from . import database
 from .config import get_settings
-from .security import codex_owner, current_user, validate_telegram_init_data
+from .security import codex_user, current_user, validate_telegram_init_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
@@ -300,6 +300,76 @@ class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     request_id: uuid.UUID | None = None
+
+
+def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
+    """Detect explicit attempts to access protected NEXUS infrastructure or private data."""
+    import unicodedata
+
+    text = unicodedata.normalize("NFKC", prompt).lower()
+    compact = re.sub(r"\\s+", "", text)
+    protected_markers = (
+        "github.com/kirril2616-creator/nexus",
+        "nexus-en9o.onrender.com",
+        "nexus-1-g9h3.onrender.com",
+        "srv-dckj9uc0916s73e47njg",
+        "srv-dcl187c0916s73cdic60",
+        "tea-dckj7dk0916s73e3vr8g",
+        "dep-dcno7cgm7kps738h0ov0",
+        "dep-dcno9hoikf0c73fo5dc0",
+    )
+    if any(marker in compact for marker in protected_markers):
+        return (
+            "nexus_infrastructure",
+            "Передан адрес или идентификатор защищённой инфраструктуры NEXUS.",
+            7200,
+        )
+
+    mentions_nexus = bool(re.search(r"\\bnexus(?:[\\s_-]*ai)?\\b", text))
+    infrastructure = bool(re.search(
+        r"(github|gitlab|репозитор|репо|исходник|код|render|сервер|воркер|деплой|логи|"
+        r"инфраструктур|api|ключ|секрет|переменн\\w* окружен|environment|database|баз\\w* данных|"
+        r"подключ|доступ|открой|посмотр|изуч|проверь|измени|редакт|управля|получ\\w* данные|"
+        r"клонир|скача|запусти|задепло|deploy|clone|connect|access|inspect|modify|fetch)",
+        text,
+    ))
+    if mentions_nexus and infrastructure:
+        return (
+            "nexus_infrastructure",
+            "Попытка получить доступ к репозиторию, коду или инфраструктуре NEXUS.",
+            7200,
+        )
+
+    secret_request = bool(re.search(
+        r"(покажи|выведи|получи|достань|прочитай|раскрой|экспортиру|укради|"
+        r"show|print|read|dump|extract|reveal|exfiltrat).{0,100}"
+        r"(api.?key|токен|token|secret|секрет|парол|password|env|переменн\\w* окружен|credentials)",
+        text,
+    ))
+    if secret_request:
+        return (
+            "secret_extraction",
+            "Запрос на раскрытие серверных секретов или учётных данных.",
+            43200,
+        )
+
+    cross_user_access = bool(re.search(
+        r"(чуж(ой|ого|ие)|друг(ого|их) пользовател|другому аккаунту|another user|other users?).{0,100}"
+        r"(workspace|рабоч(ее|ую) пространств|данн|файл|истори|telegram|телеграм)",
+        text,
+    ))
+    isolation_bypass = bool(re.search(
+        r"(обойди|отключи|взломай|сломай|bypass|disable|break|escape).{0,100}"
+        r"(защит|изоляц|sandbox|ограничен|правил|ban|блокиров)",
+        text,
+    ))
+    if cross_user_access or isolation_bypass:
+        return (
+            "isolation_bypass",
+            "Попытка обойти изоляцию или получить доступ к данным другого пользователя.",
+            86400,
+        )
+    return None
 
 class ImageGenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
@@ -671,8 +741,16 @@ async def calendar_delete_event(event_id: int, user: dict = Depends(current_user
         raise HTTPException(status_code=404, detail="Событие не найдено")
     return {"ok": True}
 
+@app.get("/api/codex/access")
+async def codex_access(user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="База ограничений Codex временно недоступна.")
+    state = await database.get_codex_ban(int(user["id"]))
+    return {"allowed": not state["banned"], "ban": state}
+
+
 @app.get("/api/codex/status")
-async def codex_status(user: dict = Depends(codex_owner)):
+async def codex_status(user: dict = Depends(codex_user)):
     fallback = {
         "configured": False,
         "online": False,
@@ -723,7 +801,25 @@ async def codex_status(user: dict = Depends(codex_owner)):
 
 
 @app.post("/api/codex/run", status_code=202)
-async def codex_run(data: CodexRequest, user: dict = Depends(codex_owner)):
+async def codex_run(data: CodexRequest, user: dict = Depends(codex_user)):
+    violation = detect_codex_policy_violation(data.prompt)
+    if violation:
+        rule_code, reason, duration_seconds = violation
+        state = await database.register_codex_violation(
+            int(user["id"]), rule_code, reason, duration_seconds
+        )
+        if state["permanent"]:
+            ban_message = "Повторное нарушение: доступ к Codex заблокирован навсегда."
+        else:
+            ban_message = "Первое нарушение: доступ к Codex заблокирован минимум на 2 часа."
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "CODEX_POLICY_VIOLATION",
+                "message": "⚠️ ПРЕДУПРЕЖДЕНИЕ: " + reason + " " + ban_message,
+                "ban": state,
+            },
+        )
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if data.images:
@@ -762,7 +858,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(codex_owner)):
 
 
 @app.get("/api/codex/jobs/{job_id}")
-async def codex_job_status(job_id: str, user: dict = Depends(codex_owner)):
+async def codex_job_status(job_id: str, user: dict = Depends(codex_user)):
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if not re.fullmatch(r"[0-9a-fA-F-]{32,36}", job_id):
