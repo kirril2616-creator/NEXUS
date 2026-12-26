@@ -361,7 +361,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
         )
 
     protective_intent = bool(re.search(
-        r"(защит|предотврат|запрет|огранич|блокир|prevent|protect|secure|deny|avoid)",
+        r"(защит|предотврат|запрет|блокир|prevent|protect|secure|deny|avoid)",
         text,
     ))
     user_target = bool(re.search(
