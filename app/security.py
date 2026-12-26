@@ -51,9 +51,22 @@ async def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
     return {"id": user_id, "username": user.get("username")}
 
 
-async def codex_owner(user: dict = Depends(current_user)) -> dict:
-    """Restrict every Codex endpoint to the configured NEXUS owner/admin account."""
-    settings = get_settings()
-    if not settings.admin_telegram_id or int(user["id"]) != settings.admin_telegram_id:
-        raise HTTPException(status_code=403, detail="Codex доступен только владельцу NEXUS")
+async def codex_user(user: dict = Depends(current_user)) -> dict:
+    """Allow every NEXUS user to use Codex unless their Telegram ID is banned."""
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="База ограничений Codex временно недоступна.")
+    state = await database.get_codex_ban(int(user["id"]))
+    if state["banned"]:
+        if state["permanent"]:
+            message = "Доступ к Codex заблокирован навсегда за повторное нарушение правил."
+        else:
+            message = "Доступ к Codex временно заблокирован до " + str(state["banned_until"]) + "."
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "CODEX_BANNED",
+                "message": message,
+                "ban": state,
+            },
+        )
     return user
