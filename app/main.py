@@ -7,6 +7,7 @@ import logging
 import os
 import re
 import time
+import uuid
 import resource
 import httpx
 from contextlib import asynccontextmanager
@@ -298,7 +299,7 @@ class CalendarEventUpdate(BaseModel):
 class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
-    request_id: str | None = Field(default=None, min_length=8, max_length=64)
+    request_id: uuid.UUID | None = None
 
 class ImageGenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
@@ -727,7 +728,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if data.images:
         raise HTTPException(status_code=415, detail="В отдельном Codex-разделе пока поддерживаются только текстовые запросы.")
-    job_id = data.request_id or __import__("uuid").uuid4().hex
+    job_id = str(data.request_id or uuid.uuid4())
     url = settings.codex_worker_url.rstrip("/") + "/run"
     try:
         async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
