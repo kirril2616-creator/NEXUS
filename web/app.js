@@ -911,27 +911,66 @@ async function loadCodexStatus(){
 }
 async function sendCodexWorkspaceMessage(value){
   const message=value.trim();if(!message)return;
-  const pending={text:"Codex запускает задачу…",from:"bot",pending:true};
+  const pending={text:"Codex ставит задачу в очередь…",from:"bot",pending:true};
   codexHistory.push({text:message,from:"user"},pending);persistCodexHistory();drawCodexWorkspace();
   const input=$("codexInput"),send=$("codexSend");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawCodexWorkspace();return}
   const previousContext=codexHistory.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-6000);
   const prompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
+  const requestId=window.crypto?.randomUUID?.()||("nexus-"+Date.now()+"-"+Math.random().toString(16).slice(2));
+  const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
+  const readJson=async response=>{
+    const raw=await response.text();let data;
+    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера (HTTP "+response.status+")")}
+    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
+    return data;
+  };
   try{
-    const response=await fetch("/api/codex/run",{
+    const started=await fetch("/api/codex/run",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({prompt})
+      body:JSON.stringify({prompt,request_id:requestId})
     });
-    const raw=await response.text();let data;
-    try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
-    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
-    pending.text=data.reply||"Codex не вернул текстовый ответ.";
-    if(data.changed_files)pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
-    if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
-    if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
-    $("codexStatus").textContent="● XINGCHI · ONLINE";
+    const job=await readJson(started);
+    if(!job.job_id)throw Error("Сервер не вернул ID задачи Codex.");
+    pending.jobId=job.job_id;
+    pending.text="Codex выполняет задачу…";persistCodexHistory();drawCodexWorkspace();
+    const deadline=Date.now()+620000;
+    let networkFailures=0;
+    while(Date.now()<deadline){
+      await pause(1800);
+      let status;
+      try{
+        const response=await fetch("/api/codex/jobs/"+encodeURIComponent(job.job_id),{
+          headers:{"X-Telegram-Init-Data":initData},
+          cache:"no-store"
+        });
+        status=await readJson(response);
+        networkFailures=0;
+      }catch(error){
+        networkFailures++;
+        pending.text="Задача продолжает выполняться. Восстанавливаю соединение…";
+        persistCodexHistory();drawCodexWorkspace();
+        if(networkFailures>=8)throw Error("Связь с NEXUS потеряна. Задача сохранена на сервере; обнови раздел Codex, чтобы проверить результат.");
+        await pause(Math.min(1000*networkFailures,5000));
+        continue;
+      }
+      if(status.status==="completed"){
+        const data=status.result||{};
+        pending.text=data.reply||"Codex не вернул текстовый ответ.";
+        if(data.changed_files)pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
+        if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
+        if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
+        delete pending.jobId;
+        $("codexStatus").textContent="● XINGCHI · ONLINE";
+        break;
+      }
+      if(status.status==="failed")throw Error(status.error||"Задача Codex завершилась с ошибкой.");
+      pending.text=status.status==="queued"?"Codex ожидает свободный слот…":"Codex работает над задачей…";
+      persistCodexHistory();drawCodexWorkspace();
+    }
+    if(Date.now()>=deadline)throw Error("Codex выполняет задачу дольше 10 минут. Задача сохранена на сервере.");
   }catch(error){
     pending.text="Ошибка Codex: "+error.message;
     $("codexStatus").textContent="● CODEX ERROR";
