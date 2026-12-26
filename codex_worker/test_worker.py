@@ -34,9 +34,12 @@ class XingchiDiagnosticTests(unittest.TestCase):
 
     def test_diagnostics_redact_api_and_bearer_secrets(self):
         from unittest.mock import patch
-        with patch("codex_worker.worker.XINGCHI_API_KEY", "xingchi-secret"), \\
-             patch("codex_worker.worker.TOKEN", "worker-secret"), \\
-             patch("codex_worker.worker.DATABASE_URL", "postgres-secret"):
+        with patch.multiple(
+            "codex_worker.worker",
+            XINGCHI_API_KEY="xingchi-secret",
+            TOKEN="worker-secret",
+            DATABASE_URL="postgres-secret",
+        ):
             details = describe_xingchi_error(
                 429,
                 {},
