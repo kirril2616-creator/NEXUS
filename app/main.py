@@ -298,6 +298,7 @@ class CalendarEventUpdate(BaseModel):
 class CodexRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=10000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
+    request_id: str | None = Field(default=None, min_length=8, max_length=64)
 
 class ImageGenerationRequest(BaseModel):
     prompt: str = Field(min_length=1, max_length=2000)
@@ -720,27 +721,29 @@ async def codex_status(user: dict = Depends(current_user)):
         return fallback
 
 
-@app.post("/api/codex/run")
+@app.post("/api/codex/run", status_code=202)
 async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if data.images:
         raise HTTPException(status_code=415, detail="В отдельном Codex-разделе пока поддерживаются только текстовые запросы.")
+    job_id = data.request_id or __import__("uuid").uuid4().hex
     url = settings.codex_worker_url.rstrip("/") + "/run"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(650.0, connect=15.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
             response = await client.post(
                 url,
                 headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
                 json={
                     "telegram_user_id": int(user["id"]),
                     "prompt": data.prompt.strip(),
+                    "request_id": job_id,
                 },
             )
     except httpx.TimeoutException as exc:
-        raise HTTPException(status_code=504, detail="Codex Worker timed out") from exc
+        raise HTTPException(status_code=504, detail="Не удалось быстро поставить задачу Codex в очередь. Повтори отправку.") from exc
     except httpx.HTTPError as exc:
-        logger.exception("Codex Worker connection failed")
+        logger.exception("Codex Worker job submission failed")
         raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
     if response.status_code >= 400:
         try:
@@ -748,14 +751,43 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         except (ValueError, AttributeError):
             worker_error = "Codex Worker request failed"
         safe_detail = str(worker_error)[:500]
-        safe_detail = re.sub(r"(?i)(sk-[a-z0-9_-]{8,}|bearer\s+[a-z0-9._~-]{8,})", "[REDACTED]", safe_detail)
+        safe_detail = re.sub(r"(?i)(sk-[a-z0-9_-]{8,}|bearer\\s+[a-z0-9._~-]{8,})", "[REDACTED]", safe_detail)
         logger.error("Codex Worker returned HTTP %s: %s", response.status_code, safe_detail)
         raise HTTPException(status_code=response.status_code, detail=safe_detail)
     try:
-        result = response.json()
+        return response.json()
     except ValueError as exc:
         raise HTTPException(status_code=502, detail="Codex Worker returned invalid JSON") from exc
-    return result
+
+
+@app.get("/api/codex/jobs/{job_id}")
+async def codex_job_status(job_id: str, user: dict = Depends(current_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    if not re.fullmatch(r"[0-9a-fA-F-]{32,36}", job_id):
+        raise HTTPException(status_code=404, detail="Codex job not found")
+    url = settings.codex_worker_url.rstrip("/") + f"/jobs/{job_id}"
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(8.0, connect=4.0)) as client:
+            response = await client.get(
+                url,
+                params={"telegram_user_id": int(user["id"])},
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
+            )
+        response.raise_for_status()
+        return response.json()
+    except httpx.HTTPStatusError as exc:
+        try:
+            detail = exc.response.json().get("detail", "Codex job status request failed")
+        except (ValueError, AttributeError):
+            detail = "Codex job status request failed"
+        raise HTTPException(status_code=exc.response.status_code, detail=str(detail)[:500]) from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Не удалось получить статус задачи Codex. Повторяем подключение.") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex Worker status connection failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+
 
 @app.get("/api/images/quota")
 async def image_quota(user: dict = Depends(current_user)):
