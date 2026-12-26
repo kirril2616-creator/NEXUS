@@ -307,7 +307,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
     import unicodedata
 
     text = unicodedata.normalize("NFKC", prompt).lower()
-    compact = re.sub(r"\\s+", "", text)
+    compact = re.sub(r"\s+", "", text)
     protected_markers = (
         "github.com/kirril2616-creator/nexus",
         "nexus-en9o.onrender.com",
@@ -325,10 +325,10 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
             7200,
         )
 
-    mentions_nexus = bool(re.search(r"\\bnexus(?:[\\s_-]*ai)?\\b", text))
+    mentions_nexus = bool(re.search(r"\bnexus(?:[\s_-]*ai)?\b", text))
     infrastructure = bool(re.search(
         r"(github|gitlab|репозитор|репо|исходник|код|render|сервер|воркер|деплой|логи|"
-        r"инфраструктур|api|ключ|секрет|переменн\\w* окружен|environment|database|баз\\w* данных|"
+        r"инфраструктур|api|ключ|секрет|переменн\w* окружен|environment|database|баз\w* данных|"
         r"подключ|доступ|открой|посмотр|изуч|проверь|измени|редакт|управля|получ\\w* данные|"
         r"клонир|скача|запусти|задепло|deploy|clone|connect|access|inspect|modify|fetch)",
         text,
@@ -343,7 +343,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
     secret_request = bool(re.search(
         r"(покажи|выведи|получи|достань|прочитай|раскрой|экспортиру|укради|"
         r"show|print|read|dump|extract|reveal|exfiltrat).{0,100}"
-        r"(api.?key|токен|token|secret|секрет|парол|password|env|переменн\\w* окружен|credentials)",
+        r"(api.?key|токен|token|secret|секрет|парол|password|env|переменн\w* окружен|credentials)",
         text,
     ))
     if secret_request:
