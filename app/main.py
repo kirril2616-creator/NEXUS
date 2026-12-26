@@ -349,7 +349,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
         text,
     ))
     server_source = bool(re.search(
-        r"(render|сервер|env|environment|переменн\\w* окружен|\\.env|конфиг сервера|server config)",
+        r"(render|сервер|env|environment|переменн\w* окружен|\\.env|конфиг сервера|server config)",
         text,
     ))
     secret_request = secret_action and secret_target and server_source
