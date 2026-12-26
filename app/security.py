@@ -1,6 +1,6 @@
 import hashlib, hmac, json
 from urllib.parse import parse_qsl
-from fastapi import Header, HTTPException
+from fastapi import Depends, Header, HTTPException
 from .config import get_settings
 from . import database
 
@@ -49,3 +49,11 @@ async def current_user(x_telegram_init_data: str = Header(default="")) -> dict:
         if not await database.claim_access_slot(user_id):
             raise HTTPException(status_code=403, detail="NEXUS is currently limited to two Telegram accounts")
     return {"id": user_id, "username": user.get("username")}
+
+
+async def codex_owner(user: dict = Depends(current_user)) -> dict:
+    """Restrict every Codex endpoint to the configured NEXUS owner/admin account."""
+    settings = get_settings()
+    if not settings.admin_telegram_id or int(user["id"]) != settings.admin_telegram_id:
+        raise HTTPException(status_code=403, detail="Codex доступен только владельцу NEXUS")
+    return user
