@@ -88,7 +88,10 @@ async def lifespan(app: FastAPI):
                 updated_at = NOW()
             WHERE status IN ('queued', 'running')
         """)
+    WORKSPACES.mkdir(parents=True, exist_ok=True)
+    os.chmod(WORKSPACES, 0o711)
     TENANT_HOME_ROOT.mkdir(parents=True, exist_ok=True)
+    os.chmod(TENANT_HOME_ROOT, 0o711)
     log.info("Codex workspace database connected")
     log.info("Codex CLI check: installed=%s path=%s", bool(shutil.which("codex")), shutil.which("codex") or "missing")
     yield
