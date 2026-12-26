@@ -11,6 +11,7 @@ import re
 import secrets
 import shutil
 import signal
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -41,11 +42,13 @@ db_pool: asyncpg.Pool | None = None
 locks: dict[str, asyncio.Lock] = {}
 global_slots = asyncio.Semaphore(1)
 proxy_tokens: dict[str, int] = {}
+active_jobs: dict[str, asyncio.Task] = {}
 
 
 class RunRequest(BaseModel):
     telegram_user_id: int = Field(gt=0)
     prompt: str = Field(min_length=1, max_length=10000)
+    request_id: uuid.UUID
 
 
 @asynccontextmanager
@@ -68,6 +71,24 @@ async def lifespan(app: FastAPI):
                 telegram_user_id BIGINT PRIMARY KEY,
                 unix_uid INTEGER NOT NULL UNIQUE
             )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS nexus_codex_jobs (
+                id UUID PRIMARY KEY,
+                telegram_user_id BIGINT NOT NULL,
+                status TEXT NOT NULL CHECK (status IN ('queued', 'running', 'completed', 'failed')),
+                result JSONB,
+                error TEXT,
+                created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+                updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+            )
+        """)
+        await conn.execute("""
+            UPDATE nexus_codex_jobs
+            SET status = 'failed',
+                error = 'Codex Worker перезапустился до завершения задачи. Отправь запрос повторно.',
+                updated_at = NOW()
+            WHERE status IN ('queued', 'running')
         """)
     TENANT_HOME_ROOT.mkdir(parents=True, exist_ok=True)
     log.info("Codex workspace database connected")
@@ -959,12 +980,7 @@ async def health():
     }
 
 
-@app.post("/run")
-async def run_agent_endpoint(
-    data: RunRequest,
-    x_nexus_worker_token: str | None = Header(default=None),
-):
-    require_internal_token(x_nexus_worker_token)
+async def execute_codex_request(data: RunRequest):
     if not XINGCHI_API_KEY:
         log.error("Codex preflight failed: Xingchi API key is missing")
         raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
@@ -1084,3 +1100,105 @@ async def run_agent_endpoint(
                 "workspace_saved": True,
                 "model": CODEX_MODEL,
             }
+
+async def run_agent_job(job_id: uuid.UUID, data: RunRequest) -> None:
+    try:
+        await db_pool.execute(
+            "UPDATE nexus_codex_jobs SET status = 'running', updated_at = NOW() WHERE id = $1",
+            job_id,
+        )
+        result = await execute_codex_request(data)
+        await db_pool.execute(
+            """
+            UPDATE nexus_codex_jobs
+            SET status = 'completed', result = $2::jsonb, error = NULL, updated_at = NOW()
+            WHERE id = $1
+            """,
+            job_id,
+            json.dumps(result, ensure_ascii=False),
+        )
+        log.info("Codex job completed: %s", job_id)
+    except HTTPException as exc:
+        await db_pool.execute(
+            "UPDATE nexus_codex_jobs SET status = 'failed', error = $2, updated_at = NOW() WHERE id = $1",
+            job_id,
+            str(exc.detail)[:2000],
+        )
+        log.error("Codex job failed (%s): HTTP %s: %s", job_id, exc.status_code, str(exc.detail)[:1000])
+    except Exception as exc:
+        log.exception("Unexpected Codex job failure: %s", job_id)
+        await db_pool.execute(
+            "UPDATE nexus_codex_jobs SET status = 'failed', error = $2, updated_at = NOW() WHERE id = $1",
+            job_id,
+            f"Внутренняя ошибка Codex Worker: {type(exc).__name__}"[:500],
+        )
+    finally:
+        active_jobs.pop(str(job_id), None)
+
+
+@app.post("/run", status_code=202)
+async def run_agent_endpoint(
+    data: RunRequest,
+    x_nexus_worker_token: str | None = Header(default=None),
+):
+    require_internal_token(x_nexus_worker_token)
+    if not XINGCHI_API_KEY:
+        raise HTTPException(status_code=503, detail="Xingchi API key is not configured on the Codex worker")
+    if not shutil.which("codex"):
+        raise HTTPException(status_code=503, detail="Codex CLI is not installed or is missing from PATH on the worker")
+    if not db_pool:
+        raise HTTPException(status_code=503, detail="Workspace database is unavailable")
+    if not REPO_URL.startswith("https://github.com/"):
+        raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
+
+    job_id = data.request_id
+    existing = await db_pool.fetchrow(
+        "SELECT telegram_user_id, status FROM nexus_codex_jobs WHERE id = $1",
+        job_id,
+    )
+    if existing:
+        if int(existing["telegram_user_id"]) != data.telegram_user_id:
+            raise HTTPException(status_code=404, detail="Codex job not found")
+        return {"job_id": str(job_id), "status": existing["status"]}
+
+    await db_pool.execute(
+        """
+        INSERT INTO nexus_codex_jobs (id, telegram_user_id, status)
+        VALUES ($1, $2, 'queued')
+        ON CONFLICT (id) DO NOTHING
+        """,
+        job_id,
+        data.telegram_user_id,
+    )
+    active_jobs[str(job_id)] = asyncio.create_task(run_agent_job(job_id, data))
+    log.info("Codex job queued: %s", job_id)
+    return {"job_id": str(job_id), "status": "queued"}
+
+
+@app.get("/jobs/{job_id}")
+async def get_agent_job(
+    job_id: uuid.UUID,
+    telegram_user_id: int,
+    x_nexus_worker_token: str | None = Header(default=None),
+):
+    require_internal_token(x_nexus_worker_token)
+    if not db_pool:
+        raise HTTPException(status_code=503, detail="Workspace database is unavailable")
+    row = await db_pool.fetchrow(
+        "SELECT telegram_user_id, status, result, error FROM nexus_codex_jobs WHERE id = $1",
+        job_id,
+    )
+    if not row or int(row["telegram_user_id"]) != telegram_user_id:
+        raise HTTPException(status_code=404, detail="Codex job not found")
+    result = row["result"]
+    if isinstance(result, str):
+        result = json.loads(result)
+    return {
+        "job_id": str(job_id),
+        "status": row["status"],
+        "result": result,
+        "error": row["error"],
+    }
+
+
+
