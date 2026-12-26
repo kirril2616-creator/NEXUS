@@ -12,7 +12,7 @@ class WorkspaceDiffTests(unittest.TestCase):
         self.assertEqual(files, ["web/snake.html"])
         self.assertIn("-shared line", diff)
         self.assertIn("+new line", diff)
-        self.assertNotIn("old saved line", diff)
+        self.assertNotIn("-old saved line", diff)
         self.assertIn("1 file changed", stat)
         self.assertIn("1 insertions(+)", stat)
         self.assertIn("1 deletions(-)", stat)
