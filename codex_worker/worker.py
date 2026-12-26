@@ -631,8 +631,8 @@ async def ensure_workspace(user_id: int, path: Path) -> list[str]:
             if code:
                 raise HTTPException(status_code=500, detail=f"Не удалось настроить scratch workspace ({label}): " + err[-500:])
         (path / "README.md").write_text(
-            "# Codex Scratch Workspace\\n\\n"
-            "Пустая изолированная рабочая среда. Репозитории NEXUS, GitHub и Render сюда не подключены.\\n",
+            "# Codex Scratch Workspace\n\n"
+            "Пустая изолированная рабочая среда. Репозитории NEXUS, GitHub и Render сюда не подключены.\n",
             encoding="utf-8",
         )
         code, out, err = await run_command(["git", "add", "README.md"], path, timeout=20)
@@ -1013,6 +1013,8 @@ async def health():
         "xingchi_configured": bool(XINGCHI_API_KEY),
         "model": CODEX_MODEL,
         "database_configured": db_pool is not None,
+        "repository_configured": True,
+        "workspace_mode": "isolated-empty-scratch",
     }
 
 
@@ -1026,7 +1028,6 @@ async def execute_codex_request(data: RunRequest):
     if not db_pool:
         log.error("Codex preflight failed: workspace database pool is unavailable")
         raise HTTPException(status_code=503, detail="Workspace database is unavailable")
-        raise HTTPException(status_code=500, detail="Only a configured GitHub HTTPS repository is supported")
 
     user_key = str(data.telegram_user_id)
     lock = locks.setdefault(user_key, asyncio.Lock())
