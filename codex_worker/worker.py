@@ -8,6 +8,7 @@ import os
 import pwd
 import secrets
 import shutil
+import signal
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -591,8 +592,8 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                 pending_events.append(message)
 
     async def stop_process() -> None:
-        """Best-effort cleanup that must never hide the original Codex error."""
-        if process is None or process.returncode is not None:
+        """Terminate the complete Codex process group without hiding the original error."""
+        if process is None:
             return
         try:
             if process.stdin and not process.stdin.is_closing():
@@ -600,18 +601,29 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         except Exception:
             pass
         try:
-            await asyncio.wait_for(process.wait(), timeout=3)
+            os.killpg(process.pid, signal.SIGTERM)
+        except ProcessLookupError:
             return
+        except PermissionError as exc:
+            log.warning("Could not terminate Codex process group: %s", exc)
+        try:
+            if process.returncode is None:
+                await asyncio.wait_for(process.wait(), timeout=3)
+            else:
+                await asyncio.sleep(0.2)
         except asyncio.TimeoutError:
             pass
         try:
-            process.kill()
-        except (ProcessLookupError, PermissionError) as exc:
-            log.warning("Could not signal Codex App Server during cleanup: %s", exc)
-        try:
-            await asyncio.wait_for(process.wait(), timeout=3)
-        except (asyncio.TimeoutError, PermissionError) as exc:
-            log.warning("Codex App Server did not exit during cleanup: %s", exc)
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError as exc:
+            log.warning("Could not force-stop Codex process group: %s", exc)
+        if process.returncode is None:
+            try:
+                await asyncio.wait_for(process.wait(), timeout=3)
+            except (asyncio.TimeoutError, PermissionError) as exc:
+                log.warning("Codex App Server did not exit during cleanup: %s", exc)
 
     try:
         process = await asyncio.create_subprocess_exec(
@@ -622,6 +634,7 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
             limit=16 * 1024 * 1024,
+            start_new_session=True,
         )
         stderr_task = asyncio.create_task(drain_stderr(process.stderr))
 
