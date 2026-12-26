@@ -830,8 +830,8 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                 "model": CODEX_MODEL,
                 "approvalPolicy": "never",
                 "sandboxPolicy": {
-                    "type": "externalSandbox",
-                    "networkAccess": "disabled",
+                    "type": "workspaceWrite",
+                    "networkAccess": False,
                 },
             },
         })
