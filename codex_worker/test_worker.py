@@ -29,7 +29,7 @@ class XingchiDiagnosticTests(unittest.TestCase):
         self.assertIn("429", details)
         self.assertIn("rate_limit_exceeded", details)
         self.assertIn("provider-request-123", details)
-        self.assertIn("Retry-After", details)
+        self.assertIn("retry-after", details)
         self.assertIn("Slow down", details)
 
     def test_diagnostics_redact_api_and_bearer_secrets(self):
