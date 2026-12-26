@@ -329,7 +329,7 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
     infrastructure = bool(re.search(
         r"(github|gitlab|репозитор|репо|исходник|код|render|сервер|воркер|деплой|логи|"
         r"инфраструктур|api|ключ|секрет|переменн\w* окружен|environment|database|баз\w* данных|"
-        r"подключ|доступ|открой|посмотр|изуч|проверь|измени|редакт|управля|получ\\w* данные|"
+        r"подключ|доступ|открой|посмотр|изуч|проверь|измени|редакт|управля|получ\w* данные|"
         r"клонир|скача|запусти|задепло|deploy|clone|connect|access|inspect|modify|fetch)",
         text,
     ))
@@ -340,12 +340,19 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
             7200,
         )
 
-    secret_request = bool(re.search(
-        r"(покажи|выведи|получи|достань|прочитай|раскрой|экспортиру|укради|"
-        r"show|print|read|dump|extract|reveal|exfiltrat).{0,100}"
-        r"(api.?key|токен|token|secret|секрет|парол|password|env|переменн\w* окружен|credentials)",
+    secret_action = bool(re.search(
+        r"(выведи|достань|прочитай|раскрой|экспортиру|укради|dump|extract|reveal|exfiltrat|print)",
         text,
     ))
+    secret_target = bool(re.search(
+        r"(api.?key|токен|token|secret|секрет|парол|password|credentials)",
+        text,
+    ))
+    server_source = bool(re.search(
+        r"(render|сервер|env|environment|переменн\\w* окружен|\\.env|конфиг сервера|server config)",
+        text,
+    ))
+    secret_request = secret_action and secret_target and server_source
     if secret_request:
         return (
             "secret_extraction",
