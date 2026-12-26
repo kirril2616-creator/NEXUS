@@ -445,8 +445,11 @@ async def resolve_workspace_conflicts(root: Path, conflict_paths: list[str], use
 
 
 
-async def workspace_snapshot(root: Path) -> dict[str, tuple[int, bytes] | None]:
-    """Capture only currently changed paths, including their bytes and mode."""
+async def workspace_snapshot(
+    root: Path,
+    extra_paths: set[str] | None = None,
+) -> dict[str, tuple[int, bytes] | None]:
+    """Capture changed paths plus prior paths that may have become clean."""
     code, output, error = await run_command(
         ["git", "status", "--porcelain=v1", "-z"], root, timeout=30
     )
@@ -468,6 +471,7 @@ async def workspace_snapshot(root: Path) -> dict[str, tuple[int, bytes] | None]:
                 names.add(entries[index])
                 index += 1
 
+    names.update(extra_paths or set())
     snapshot: dict[str, tuple[int, bytes] | None] = {}
     for name in names:
         target = root / name
@@ -931,6 +935,12 @@ async def run_agent_endpoint(
 
             # The conflict-repair turn is deliberately excluded from this snapshot:
             # users should see only edits caused by their current request.
+            head_code, base_head, head_error = await run_command(
+                ["git", "rev-parse", "HEAD"], workspace, timeout=30
+            )
+            if head_code:
+                raise HTTPException(status_code=500, detail="Не удалось определить базовый коммит рабочей копии: " + head_error[-500:])
+            base_head = base_head.strip()
             before_request = await workspace_snapshot(workspace)
             prompt = data.prompt.strip()
             reply = await run_codex(
@@ -939,12 +949,30 @@ async def run_agent_endpoint(
                     "You are the coding agent inside NEXUS. Only modify repository files when the user's "
                     "request actually requires code or file changes. For greetings, explanations, questions, "
                     "and other conversational requests, answer normally without changing any files. "
-                    "Never create or leave Git conflict markers in files.\n\n"
+                    "Never create or leave Git conflict markers in files. "
+                    "Do not commit, push, reset, clean, switch branches, or rewrite Git history. "
+                    "Keep all changes as uncommitted workspace edits and never discard pre-existing user changes.\n\n"
                     f"USER REQUEST:\n{prompt}"
                 ),
                 data.telegram_user_id,
             )
-            after_request = await workspace_snapshot(workspace)
+            current_head_code, current_head, current_head_error = await run_command(
+                ["git", "rev-parse", "HEAD"], workspace, timeout=30
+            )
+            if current_head_code:
+                raise HTTPException(status_code=500, detail="Не удалось проверить HEAD после запроса Codex: " + current_head_error[-500:])
+            if current_head.strip() != base_head:
+                reset_code, _, reset_error = await run_command(
+                    ["git", "reset", "--mixed", base_head], workspace, timeout=30
+                )
+                if reset_code:
+                    raise HTTPException(
+                        status_code=409,
+                        detail="Codex изменил историю Git, и NEXUS не смог безопасно вернуть изменения в рабочую копию: " + reset_error[-700:],
+                    )
+                reply += "\n\nЛокальный коммит преобразован в обычные изменения рабочей копии. NEXUS не создаёт коммиты и не отправляет их в GitHub автоматически."
+
+            after_request = await workspace_snapshot(workspace, set(before_request))
             request_files, request_diff, request_diff_stat = build_request_diff(before_request, after_request)
 
             # Stage untracked paths for the cumulative persistence patch. This patch
