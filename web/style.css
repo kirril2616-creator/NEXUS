@@ -36,3 +36,26 @@ main{width:100%;max-width:1800px;margin:0 auto}.view{display:none}.view.active{d
 /* Automatic answer playback toggle */
 .auto-speech-button{width:34px;height:34px;flex:0 0 34px;border:0;background:transparent;color:#888;font-size:14px;letter-spacing:-2px;transition:color .18s ease,background .18s ease}.auto-speech-button:hover,.auto-speech-button.active{color:#fff;background:#1a1a1a}.auto-speech-button.active{box-shadow:inset 0 -2px 0 #eee}
 @media(max-width:680px){.auto-speech-button{width:29px;height:31px;flex-basis:29px;font-size:13px}}
+
+
+/* Codex policy gate */
+.codex-view{position:relative}
+.codex-rules-gate{position:absolute;inset:0;z-index:35;display:grid;place-items:center;overflow:auto;padding:20px;background:#050505f7}
+.codex-rules-gate[hidden],#codexWorkspace[hidden]{display:none!important}
+.codex-rules-card{width:min(100%,760px);max-height:100%;overflow:auto;border:1px solid #414141;background:#090909;padding:clamp(20px,4vw,36px);box-shadow:0 24px 90px #000b}
+.codex-rules-card h2{margin:18px 0 12px;color:#f2f2f2;font:600 clamp(28px,5vw,42px) var(--display);letter-spacing:-.04em}
+.codex-rules-card h2 span{color:#777}
+.codex-rules-intro,.codex-rules-note{color:#999;font-size:11px;line-height:1.75}
+.codex-rules-list{display:flex;flex-direction:column;gap:15px;margin:22px 0;padding-left:22px;color:#ddd}
+.codex-rules-list li{padding-left:5px}
+.codex-rules-list li::marker{color:#888;font:12px var(--mono)}
+.codex-rules-list b,.codex-rules-list span,.codex-rules-list small{display:block}
+.codex-rules-list b{font:600 12px var(--display);color:#eee;margin-bottom:5px}
+.codex-rules-list span{font-size:10px;line-height:1.7;color:#999}
+.codex-rules-list small{font:9px/1.6 var(--mono);color:#c8c8c8;margin-top:5px}
+.codex-rules-note{border-top:1px solid #292929;padding-top:13px}
+.codex-gate-status{min-height:20px;margin:15px 0;color:#aaa;font:9px/1.6 var(--mono)}
+.codex-rules-accept{width:100%;min-height:46px;display:flex;align-items:center;justify-content:center;gap:20px;border:0;background:#eee;color:#080808;font:600 10px var(--mono);letter-spacing:.04em}
+.codex-rules-accept span{font-size:16px}
+.codex-rules-accept:disabled{opacity:.45;cursor:not-allowed}
+@media(max-width:680px){.codex-rules-gate{padding:12px}.codex-rules-card{padding:19px 16px}.codex-rules-list{gap:12px;margin:17px 0}}
