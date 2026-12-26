@@ -731,7 +731,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
     job_id = str(data.request_id or uuid.uuid4())
     url = settings.codex_worker_url.rstrip("/") + "/run"
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(12.0, connect=5.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(75.0, connect=10.0)) as client:
             response = await client.post(
                 url,
                 headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
