@@ -1,4 +1,5 @@
 import asyncio
+import difflib
 import grp
 import hmac
 import json
@@ -225,28 +226,70 @@ def prepare_codex_config(tenant_home: Path, user_id: int, account) -> tuple[dict
     }
     return env, proxy_token
 
-async def run_command(args: list[str], cwd: Path, timeout: int = 120) -> tuple[int, str, str]:
+async def run_command(
+    args: list[str],
+    cwd: Path,
+    timeout: int = 120,
+    *,
+    input_data: bytes | None = None,
+    max_output_chars: int = 12000,
+) -> tuple[int, str, str]:
+    # Git bookkeeping must never inherit Render secrets. A workspace is writable
+    # by its tenant, so run Git as that tenant whenever the directory is tenant-owned.
+    command = list(args)
+    try:
+        owner = cwd.stat()
+    except OSError:
+        owner = None
+    if owner and os.geteuid() == 0 and owner.st_uid >= 20000:
+        command = [
+            "setpriv",
+            f"--reuid={owner.st_uid}",
+            f"--regid={owner.st_gid}",
+            "--clear-groups",
+            "--no-new-privs",
+            "--",
+            *command,
+        ]
+
+    env = {
+        "PATH": os.environ.get("PATH", "/usr/local/bin:/usr/bin:/bin"),
+        "HOME": "/tmp",
+        "LANG": "C.UTF-8",
+        "LC_ALL": "C.UTF-8",
+        "CI": "1",
+        "GIT_TERMINAL_PROMPT": "0",
+        "GIT_CONFIG_NOSYSTEM": "1",
+        "GIT_CONFIG_GLOBAL": "/dev/null",
+        "GIT_CONFIG_COUNT": "4",
+        "GIT_CONFIG_KEY_0": "safe.directory",
+        "GIT_CONFIG_VALUE_0": str(cwd),
+        "GIT_CONFIG_KEY_1": "core.hooksPath",
+        "GIT_CONFIG_VALUE_1": "/dev/null",
+        "GIT_CONFIG_KEY_2": "core.fsmonitor",
+        "GIT_CONFIG_VALUE_2": "false",
+        "GIT_CONFIG_KEY_3": "diff.external",
+        "GIT_CONFIG_VALUE_3": "",
+    }
     proc = await asyncio.create_subprocess_exec(
-        *args,
+        *command,
         cwd=str(cwd),
-        env={
-            **os.environ,
-            "CI": "1",
-            "GIT_CONFIG_COUNT": "1",
-            "GIT_CONFIG_KEY_0": "safe.directory",
-            "GIT_CONFIG_VALUE_0": str(cwd),
-        },
-        stdin=asyncio.subprocess.DEVNULL,
+        env=env,
+        stdin=asyncio.subprocess.PIPE if input_data is not None else asyncio.subprocess.DEVNULL,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
     )
     try:
-        stdout, stderr = await asyncio.wait_for(proc.communicate(), timeout=timeout)
+        stdout, stderr = await asyncio.wait_for(proc.communicate(input=input_data), timeout=timeout)
     except asyncio.TimeoutError:
         proc.kill()
         await proc.communicate()
         return 124, "", "Command timed out."
-    return proc.returncode or 0, stdout.decode(errors="replace")[-12000:], stderr.decode(errors="replace")[-12000:]
+    return (
+        proc.returncode or 0,
+        stdout.decode(errors="replace")[-max_output_chars:],
+        stderr.decode(errors="replace")[-12000:],
+    )
 
 
 def workspace_path(user_id: int) -> Path:
@@ -263,14 +306,14 @@ async def restore_saved_patch(user_id: int, path: Path) -> list[str]:
         # The base branch may have advanced since this user's patch was saved.
         # A three-way apply lets Git merge non-overlapping changes instead of
         # rejecting a patch merely because a path now exists in the base branch.
-        proc = await asyncio.create_subprocess_exec(
-            "git", "apply", "--3way", "--binary", "--whitespace=nowarn", "-",
-            cwd=str(path), stdin=asyncio.subprocess.PIPE,
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE,
+        code, _, error = await run_command(
+            ["git", "apply", "--3way", "--binary", "--whitespace=nowarn", "-"],
+            path,
+            timeout=120,
+            input_data=bytes(patch),
         )
-        _, error = await proc.communicate(input=bytes(patch))
-        if proc.returncode:
-            detail = error.decode(errors="replace")[-1500:]
+        if code:
+            detail = error[-1500:]
             code, conflicts, conflict_error = await run_command(
                 ["git", "diff", "--name-only", "--diff-filter=U"], path, timeout=30
             )
@@ -309,15 +352,15 @@ async def resolve_workspace_conflicts(root: Path, conflict_paths: list[str], use
     paths = sorted(set(conflict_paths))
     if not paths:
         return
-    path_list = "\\n".join(f"- {name}" for name in paths)
+    path_list = "\n".join(f"- {name}" for name in paths)
     resolution_prompt = (
         "This is a dedicated repository repair task. Do not answer the user or perform any unrelated task. "
         "Resolve all Git merge conflicts in the listed files. Read the complete current file and inspect the "
         "Git index/base versions when useful. Preserve valid behavior from both sides, then produce one coherent "
         "implementation. NEVER write conflict marker strings such as <<<<<<<, =======, or >>>>>>> into source files. "
         "Do not leave any conflict markers or unmerged index entries. Run relevant syntax checks if practical. "
-        "Stage each resolved file with git add. Do not commit, push, or modify unrelated files.\\n\\n"
-        "Files requiring repair:\\n"
+        "Stage each resolved file with git add. Do not commit, push, or modify unrelated files.\n\n"
+        "Files requiring repair:\n"
         f"{path_list}"
     )
     await run_codex(root, resolution_prompt, user_id)
@@ -351,6 +394,99 @@ async def resolve_workspace_conflicts(root: Path, conflict_paths: list[str], use
     if check[0] != 0 or check[1].strip():
         raise HTTPException(status_code=409, detail="В индексе Git всё ещё остались неразрешённые конфликты.")
 
+
+
+async def workspace_snapshot(root: Path) -> dict[str, tuple[int, bytes] | None]:
+    """Capture only currently changed paths, including their bytes and mode."""
+    code, output, error = await run_command(
+        ["git", "status", "--porcelain=v1", "-z"], root, timeout=30
+    )
+    if code:
+        raise HTTPException(status_code=500, detail="Не удалось сохранить исходное состояние рабочей копии: " + error[-500:])
+
+    names: set[str] = set()
+    entries = output.split("\0")
+    index = 0
+    while index < len(entries):
+        entry = entries[index]
+        index += 1
+        if not entry or len(entry) < 4:
+            continue
+        status = entry[:2]
+        names.add(entry[3:])
+        if "R" in status or "C" in status:
+            if index < len(entries) and entries[index]:
+                names.add(entries[index])
+                index += 1
+
+    snapshot: dict[str, tuple[int, bytes] | None] = {}
+    for name in names:
+        target = root / name
+        try:
+            stat = target.lstat()
+            mode = stat.st_mode & 0o7777
+            if target.is_symlink():
+                content = b"\0SYMLINK\0" + os.readlink(target).encode("utf-8", "surrogateescape")
+            elif target.is_file():
+                content = target.read_bytes()
+            else:
+                content = b"\0NON_REGULAR_PATH\0"
+            snapshot[name] = (mode, content)
+        except FileNotFoundError:
+            snapshot[name] = None
+        except OSError as exc:
+            raise HTTPException(status_code=500, detail=f"Не удалось прочитать изменённый файл {name}: {exc}") from exc
+    return snapshot
+
+
+def build_request_diff(
+    before: dict[str, tuple[int, bytes] | None],
+    after: dict[str, tuple[int, bytes] | None],
+) -> tuple[list[str], str, str]:
+    """Build a per-request delta, not the cumulative diff against the base branch."""
+    changed = sorted(name for name in set(before) | set(after) if before.get(name) != after.get(name))
+    if not changed:
+        return [], "", ""
+
+    diff_lines: list[str] = []
+    additions = 0
+    deletions = 0
+    for name in changed:
+        old_entry = before.get(name)
+        new_entry = after.get(name)
+        old_bytes = old_entry[1] if old_entry else b""
+        new_bytes = new_entry[1] if new_entry else b""
+        old_mode = old_entry[0] if old_entry else None
+        new_mode = new_entry[0] if new_entry else None
+
+        if old_mode != new_mode and old_mode is not None and new_mode is not None:
+            diff_lines.append(f"File mode changed: {name} ({oct(old_mode)} -> {oct(new_mode)})\n")
+
+        if b"\0" in old_bytes or b"\0" in new_bytes:
+            diff_lines.append(f"Binary or non-text file changed: {name}\n")
+            continue
+
+        try:
+            old_text = old_bytes.decode("utf-8")
+            new_text = new_bytes.decode("utf-8")
+        except UnicodeDecodeError:
+            diff_lines.append(f"Binary file changed: {name}\n")
+            continue
+
+        file_diff = list(difflib.unified_diff(
+            old_text.splitlines(keepends=True),
+            new_text.splitlines(keepends=True),
+            fromfile=f"a/{name}",
+            tofile=f"b/{name}",
+        ))
+        diff_lines.extend(file_diff)
+        additions += sum(1 for line in file_diff if line.startswith("+") and not line.startswith("+++"))
+        deletions += sum(1 for line in file_diff if line.startswith("-") and not line.startswith("---"))
+
+    count = len(changed)
+    file_label = "file" if count == 1 else "files"
+    stat = f"{count} {file_label} changed, {additions} insertions(+), {deletions} deletions(-)"
+    return changed, "".join(diff_lines), stat
 
 async def ensure_workspace(user_id: int, path: Path) -> list[str]:
     if not (path / ".git").is_dir():
@@ -732,6 +868,9 @@ async def run_agent_endpoint(
                 )
                 await resolve_workspace_conflicts(workspace, conflicts_to_resolve, data.telegram_user_id)
 
+            # The conflict-repair turn is deliberately excluded from this snapshot:
+            # users should see only edits caused by their current request.
+            before_request = await workspace_snapshot(workspace)
             prompt = data.prompt.strip()
             reply = await run_codex(
                 workspace,
@@ -739,17 +878,39 @@ async def run_agent_endpoint(
                     "You are the coding agent inside NEXUS. Only modify repository files when the user's "
                     "request actually requires code or file changes. For greetings, explanations, questions, "
                     "and other conversational requests, answer normally without changing any files. "
-                    "Never create or leave Git conflict markers in files.\\n\\n"
-                    f"USER REQUEST:\\n{prompt}"
+                    "Never create or leave Git conflict markers in files.\n\n"
+                    f"USER REQUEST:\n{prompt}"
                 ),
                 data.telegram_user_id,
             )
+            after_request = await workspace_snapshot(workspace)
+            request_files, request_diff, request_diff_stat = build_request_diff(before_request, after_request)
 
-            await run_command(["git", "add", "-N", "--", "."], workspace, timeout=30)
-            _, status, _ = await run_command(["git", "status", "--short"], workspace, timeout=30)
-            _, diff_stat, _ = await run_command(["git", "diff", "HEAD", "--stat"], workspace, timeout=30)
-            _, diff, _ = await run_command(["git", "diff", "--binary", "HEAD", "--"], workspace, timeout=30)
-            patch_bytes = diff.encode()
+            # Stage untracked paths for the cumulative persistence patch. This patch
+            # is separate from the per-request diff shown in the chat.
+            stage_code, _, stage_error = await run_command(
+                ["git", "add", "-N", "--", "."], workspace, timeout=60
+            )
+            if stage_code:
+                raise HTTPException(status_code=500, detail="Не удалось подготовить новые файлы к сохранению: " + stage_error[-700:])
+
+            status_code, status, status_error = await run_command(
+                ["git", "status", "--short"], workspace, timeout=30
+            )
+            stat_code, cumulative_stat, stat_error = await run_command(
+                ["git", "diff", "HEAD", "--stat"], workspace, timeout=30
+            )
+            diff_code, cumulative_diff, diff_error = await run_command(
+                ["git", "diff", "--binary", "HEAD", "--"],
+                workspace,
+                timeout=60,
+                max_output_chars=MAX_PATCH_BYTES * 2,
+            )
+            if status_code or stat_code or diff_code:
+                detail = "; ".join(x for x in (status_error, stat_error, diff_error) if x)
+                raise HTTPException(status_code=500, detail="Не удалось сформировать полный патч рабочей копии: " + detail[-1000:])
+
+            patch_bytes = cumulative_diff.encode("utf-8")
             if len(patch_bytes) > MAX_PATCH_BYTES:
                 raise HTTPException(status_code=413, detail="Codex workspace patch exceeds the 5 MB storage limit")
             await db_pool.execute(
@@ -764,9 +925,11 @@ async def run_agent_endpoint(
             return {
                 "ok": True,
                 "reply": reply,
-                "changed_files": status.strip()[:12000],
-                "diff_stat": diff_stat.strip()[:4000],
-                "diff": diff[-30000:],
+                "changed_files": "\n".join(request_files),
+                "diff_stat": request_diff_stat,
+                "diff": request_diff[:30000],
+                "workspace_status": status.strip()[:12000],
+                "workspace_diff_stat": cumulative_stat.strip()[:4000],
                 "workspace": "isolated",
                 "workspace_saved": True,
                 "model": CODEX_MODEL,
