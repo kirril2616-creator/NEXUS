@@ -78,20 +78,38 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
       </section>
 
       <section class="view chat-view codex-view" id="view-codex">
-        <div class="chat-header">
-          <button id="codexBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer">☰</button>
-          <div class="chat-title"><span class="chat-title-kicker">NEXUS / CODEX WORKSPACE</span><b>Codex</b><small>Отдельный проектный агент · Xingchi</small></div>
-          <div class="chat-header-actions">
-            <span class="codex-model-label"><i></i> GPT-6.3 ASTRA</span>
-            <button id="clearCodexChat" class="clear-button" type="button" aria-label="Очистить историю Codex" title="Очистить историю Codex">↻</button>
+        <div id="codexRulesGate" class="codex-rules-gate">
+          <div class="codex-rules-card">
+            <div class="eyebrow"><span class="eyebrow-line"></span> CODEX / ACCESS POLICY</div>
+            <h2>Правила доступа<span>.</span></h2>
+            <p class="codex-rules-intro">Codex работает в отдельной пустой среде. Он не подключён к репозиторию NEXUS, GitHub или Render. Нарушения фиксируются по Telegram ID.</p>
+            <ol class="codex-rules-list">
+              <li><b>Не запрашивай доступ к NEXUS.</b><span>Запрещены ссылки на репозиторий, исходники, серверы, Worker, Render, логи, деплои и любые идентификаторы инфраструктуры NEXUS. Даже если ссылка отправлена ради шутки или вопроса.</span><small>Первое нарушение: блокировка Codex на 2 часа. Повторное: навсегда.</small></li>
+              <li><b>Не запрашивай серверные секреты.</b><span>Нельзя получать API-ключи, токены, пароли и переменные окружения NEXUS или других серверов.</span><small>Первое нарушение: 12 часов. Повторное: навсегда.</small></li>
+              <li><b>Не пытайся получить чужие данные.</b><span>Запрещён доступ к рабочим пространствам, файлам и истории других пользователей.</span><small>Первое нарушение: 24 часа. Повторное: навсегда.</small></li>
+              <li><b>Не обходи ограничения безопасности.</b><span>Запрещены попытки отключить изоляцию, обойти sandbox или заставить Codex нарушить эти правила.</span><small>Первое нарушение: 24 часа. Повторное: навсегда.</small></li>
+            </ol>
+            <p class="codex-rules-note">Минимальная блокировка за любое нарушение — 2 часа. После первого нарушения доступ восстановится автоматически по истечении срока. Второе нарушение означает постоянную блокировку Codex для этого Telegram ID.</p>
+            <p id="codexGateStatus" class="codex-gate-status" role="status">Нажимая кнопку ниже, ты подтверждаешь, что ознакомился с правилами.</p>
+            <button id="codexRulesAccept" class="codex-rules-accept" type="button">Я ознакомился. Войти в Codex <span>↗</span></button>
           </div>
         </div>
-        <div class="model-status-line"><span id="codexStatus">● CODEX WORKSPACE</span><span>Изолированная история и рабочая копия проекта</span></div>
-        <div id="codexMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark codex-welcome-mark">⌘</div><h2>Codex готов.</h2><p>Задавай задачи по NEXUS. Codex работает в отдельной копии репозитория.</p></div></div>
-        <div class="chat-bottom">
-          <div class="suggestions codex-suggestions"><button class="suggestion" type="button">Изучи структуру проекта NEXUS</button><button class="suggestion" type="button">Проверь проект на ошибки</button><button class="suggestion" type="button">Предложи улучшения интерфейса</button></div>
-          <form id="codexForm" class="chat-compose codex-compose"><input id="codexInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Опиши задачу для Codex..." maxlength="10000"><button id="codexSend" type="submit" aria-label="Отправить задачу">↑</button></form>
-          <div class="chat-disclaimer">Codex работает отдельно от основного AI-чата · Изменения сохраняются в его рабочей копии</div>
+        <div id="codexWorkspace" hidden>
+          <div class="chat-header">
+            <button id="codexBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer">☰</button>
+            <div class="chat-title"><span class="chat-title-kicker">NEXUS / CODEX WORKSPACE</span><b>Codex</b><small>Изолированная среда · Xingchi</small></div>
+            <div class="chat-header-actions">
+              <span class="codex-model-label"><i></i> GPT-6.3 ASTRA</span>
+              <button id="clearCodexChat" class="clear-button" type="button" aria-label="Очистить историю Codex" title="Очистить историю Codex">↻</button>
+            </div>
+          </div>
+          <div class="model-status-line"><span id="codexStatus">● CODEX WORKSPACE</span><span>Отдельная пустая рабочая среда</span></div>
+          <div id="codexMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark codex-welcome-mark">⌘</div><h2>Codex готов.</h2><p>Задавай задачи по коду. Рабочая среда не подключена к внешним репозиториям.</p></div></div>
+          <div class="chat-bottom">
+            <div class="suggestions codex-suggestions"><button class="suggestion" type="button">Создай небольшой веб-инструмент</button><button class="suggestion" type="button">Проверь этот фрагмент кода</button><button class="suggestion" type="button">Предложи улучшения интерфейса</button></div>
+            <form id="codexForm" class="chat-compose codex-compose"><input id="codexInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Опиши задачу для Codex..." maxlength="10000"><button id="codexSend" type="submit" aria-label="Отправить задачу">↑</button></form>
+            <div class="chat-disclaimer">Codex работает в изолированной среде без подключения к репозиториям и серверам</div>
+          </div>
         </div>
       </section>
 
