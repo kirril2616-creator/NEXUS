@@ -483,3 +483,24 @@ main{width:100%;max-width:none;margin:0 auto}
   .codex-view .codex-model-label{height:31px;padding:0 8px;font-size:7px;gap:5px}
   .codex-view #codexSend{width:38px;height:38px;flex-basis:38px}
 }
+
+
+/* Keep Codex as a true full-height chat column. */
+.codex-view #codexWorkspace:not([hidden]){
+  display:flex;
+  flex:1 1 auto;
+  flex-direction:column;
+  min-width:0;
+  min-height:0;
+  height:100%;
+  overflow:hidden;
+}
+.codex-view #codexWorkspace>.chat-messages{
+  flex:1 1 auto;
+  min-height:0;
+  height:0;
+}
+.codex-view #codexWorkspace>.chat-bottom{
+  flex:0 0 auto;
+  margin-top:auto;
+}
