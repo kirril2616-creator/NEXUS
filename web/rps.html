@@ -1,0 +1,336 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#000000">
+<title>Камень, ножницы, бумага · NEXUS Arcade</title>
+<style>
+  :root { color-scheme:dark; --mint:#50ffb2; --violet:#b392ff; --line:#282828; }
+  * { box-sizing:border-box; }
+  body {
+    margin:0; min-height:100vh; min-height:100svh; display:grid; place-items:center;
+    padding:16px; background:#000; color:#f5f5f5; font-family:Arial,sans-serif;
+  }
+  main { width:min(100%,640px); min-width:0; text-align:center; }
+  header, button { display:flex; align-items:center; }
+  header { justify-content:space-between; font-size:15px; letter-spacing:.13em; }
+  header i { color:var(--mint); margin:0 5px; }
+  header span, .scores { font:12px monospace; letter-spacing:.1em; text-transform:uppercase; color:#aaa; }
+  .tag { padding:7px 12px; border:1px solid var(--line); border-radius:30px; }
+  h1 { font-size:clamp(20px,6.5vw,43px); letter-spacing:-.045em; margin:.8em 0 .65em; }
+  .board { border:1px solid var(--line); border-radius:24px; background:#090909; overflow:hidden; }
+  .levels, .scores, .choices { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); }
+  .scores { padding:18px 0; border-bottom:1px solid var(--line); font-size:clamp(10px,2.6vw,12px); }
+  .scores div + div { border-left:1px solid var(--line); }
+  .scores strong { display:block; margin-top:6px; font:bold clamp(26px,6vw,36px)/1 Arial,sans-serif; }
+  .player, [data-result="win"] h2 { color:var(--mint); }
+  .computer, [data-result="loss"] h2 { color:var(--violet); }
+  .duel {
+    display:grid; grid-template-columns:1fr auto 1fr; align-items:center; padding:clamp(20px,5vw,36px) 0;
+    background:radial-gradient(ellipse at 20% 50%,#50ffb212,transparent 48%),
+               radial-gradient(ellipse at 80% 50%,#b392ff16,transparent 48%),
+               radial-gradient(#ffffff11 1px,transparent 1px) center / 16px 16px;
+  }
+  .duel b { font:italic 900 clamp(20px,5vw,32px) Arial,sans-serif; letter-spacing:-.06em; }
+  .ring {
+    width:min(26vw,154px); aspect-ratio:1; margin:auto; border-radius:50%; display:grid; place-items:center;
+    border:1px solid currentColor; background:#080808; box-shadow:0 0 0 7px #ffffff06,inset 0 0 30px #ffffff0a;
+  }
+  svg { fill:none; stroke:currentColor; stroke-width:3; stroke-linecap:round; stroke-linejoin:round; }
+  .ring svg { width:70%; height:70%; transform:rotate(75deg); filter:drop-shadow(0 0 5px currentColor); }
+  .computer svg { transform:scaleX(-1) rotate(75deg); }
+  .rolling .ring { animation:shake .22s ease-in-out 2; }
+  [data-result] .ring, [data-result] h2 { animation:reveal .4s ease-out; }
+  [data-result="win"] .ring.player, [data-result="loss"] .ring.computer { box-shadow:0 0 28px -6px currentColor; }
+  @keyframes shake { 50% { transform:translateY(-9px) scale(.94); } }
+  @keyframes reveal { 0% { transform:scale(.8); opacity:.35; } 55% { transform:scale(1.08); } }
+  .message { padding:10px 4px 24px; }
+  h2 { margin:0; font-size:clamp(21px,5vw,29px); letter-spacing:-.035em; }
+  p { margin:6px 0 0; font-size:clamp(13px,3vw,15px); color:#aaa; }
+  .choices { margin:16px 0 8px; gap:clamp(7px,2vw,14px); }
+  button {
+    justify-content:center; touch-action:manipulation; cursor:pointer; min-height:44px;
+    border:1px solid var(--line); background:#0e0e0e; color:inherit; border-radius:18px;
+    font:600 clamp(13px,3vw,17px) Arial,sans-serif; transition:transform .16s,background .16s,border-color .16s;
+  }
+  .choices button { padding:18px 0; gap:9px; flex-direction:column; }
+  .choices svg { width:clamp(38px,9vw,58px); aspect-ratio:1; }
+  button:focus-visible { outline:2px solid #fff; outline-offset:3px; }
+  button:enabled:active { transform:scale(.95); }
+  button:disabled { cursor:default; opacity:1; }
+  .levels { padding:3px; margin-bottom:14px; background:#0d0d0d; border:1px solid var(--line); border-radius:17px; }
+  .levels button { gap:7px; background:transparent; border-color:transparent; border-radius:13px; color:#aaa; font-size:14px; }
+  .levels button[aria-pressed="true"] { color:var(--mint); background:#10251c; border-color:#23543d; }
+  .levels svg { width:16px; height:16px; stroke-width:2.5; }
+  #hint { text-align:center; font-size:13px; margin:14px 0 0; }
+  #notice { color:#ffcc83; }
+  @media (max-width:370px) {
+    .levels button { font-size:12px; gap:4px; padding:0; }
+    .levels svg { width:13px; }
+  }
+  .choices .selected { color:var(--mint); background:#091a12; border-color:var(--mint); }
+  #reset { margin:auto; gap:8px; background:transparent; border:none; color:#aaa; font:14px Arial,sans-serif; }
+  #reset svg { width:17px; stroke-width:1.8; }
+  @media (hover:hover) {
+    .choices button:enabled:hover, .levels button:enabled:hover { border-color:#aaa; }
+    #reset:enabled:hover { color:#fff; }
+  }
+  @media (min-width:600px) and (max-height:930px) {
+    body { padding-block:6px; }
+    h1 { margin:16px 0; font-size:34px; }
+    .ring { width:120px; }
+    .duel { padding:24px 0; }
+    .choices button { padding:12px 0; }
+    .scores { padding:12px 0; }
+  }
+  @media (max-height:760px) {
+    body { padding:10px; }
+    h1 { margin:12px 0; font-size:min(6.5vw,30px); }
+    .scores, .choices button { padding:10px 0; }
+    .ring { width:min(26vw,95px); }
+    .duel { padding:18px 0; }
+    .message { padding:3px 0 12px; }
+    .choices { margin:10px 0 0; }
+    .choices svg { width:36px; }
+    .levels { margin-bottom:8px; }
+    #hint { margin-top:8px; }
+  }
+  @media (max-height:600px) {
+    #hint { display:none; }
+    .levels { margin-bottom:5px; }
+    .message { padding-bottom:8px; }
+  }
+  @media (orientation:landscape) and (max-height:500px) {
+    body { padding:5px 10px; }
+    .duel { padding:12px 0; }
+    .message { padding:2px 0 7px; }
+    main { display:grid; grid-template-columns:2fr 1fr; gap:8px; }
+    header, h1, .levels, #notice { grid-column:1 / -1; }
+    .levels { margin:0; }
+    #hint { display:none; }
+    h1 { font-size:21px; margin:0; }
+    .board { grid-row:span 2; }
+    .scores { padding:6px 0; }
+    .scores strong { font-size:20px; }
+    .ring { width:min(20vh,88px); }
+    .choices { grid-template-columns:1fr; margin:0; gap:5px; }
+    .choices button { flex-direction:row; padding:2px; }
+    .choices svg { width:28px; }
+    #reset { font-size:12px; }
+  }
+  @media (orientation:landscape) and (max-height:380px) {
+    main { gap:4px; }
+    header, h1 { grid-column:auto; grid-row:1; }
+    header { grid-column:2; justify-content:center; }
+    header div { display:none; }
+    h1 { grid-column:1; font-size:18px; }
+    .duel { padding:8px 0; }
+    .scores { padding:3px 0; }
+    .message p { margin-top:2px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    * { transition:none !important; animation:none !important; }
+  }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="rock" viewBox="0 0 64 64">
+    <path d="M16 30V19a5 5 0 0 1 10 0v8-12a5 5 0 0 1 10 0v12-10a5 5 0 0 1 10 0v12-7a5 5 0 0 1 10 0v15c0 9-6 12-8 18H21c-1-6-11-10-11-19a6 6 0 0 1 6-6h16q3 10-6 10h-5m5 0q7 1 8 8M46 29q0 7 9 5M36 27q0 8 10 4"/>
+  </symbol>
+  <symbol id="scissors" viewBox="0 0 64 64">
+    <path d="M19 36 10 13c-2-6 6-9 9-3l12 21 6-23c2-6 11-4 10 3l-5 19q5-4 9 1l5 9c2 8-5 14-9 18H24c-2-6-12-9-12-16q0-6 7-6h11q7 1 4 7-2 4-10 3m6 0 4 5M42 30q-9-1-6 8l3 6q4 6 9 0l-6-12m6 12q5 2 8-3"/>
+  </symbol>
+  <symbol id="paper" viewBox="0 0 64 64">
+    <path d="M19 36V14a4.5 4.5 0 0 1 9 0v15V9a4.5 4.5 0 0 1 9 0v20-16a4.5 4.5 0 0 1 9 0v18-10a4.5 4.5 0 0 1 9 0v17c0 10-6 13-7 20H24L7 34c-3-5 3-10 8-5l4 7q11 0 14 10"/>
+  </symbol>
+</svg>
+<main>
+  <header>
+    <div><b>NEXUS</b> <i>/</i> <span>Arcade</span></div>
+    <span class="tag">Раунд <span id="round">01</span></span>
+  </header>
+  <h1>Камень, ножницы, бумага</h1>
+  <div class="levels" role="group" aria-label="Сложность">
+    <button data-level="easy" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 15v-4"/><path opacity=".25" d="M9 15V7m5 8V3"/></svg>Лёгкий</button>
+    <button data-level="normal" aria-pressed="true"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 15v-4m5 4V7"/><path opacity=".25" d="M14 15V3"/></svg>Обычный</button>
+    <button data-level="hard" aria-pressed="false"><svg viewBox="0 0 18 18" aria-hidden="true"><path d="M4 15v-4m5 4V7m5 8V3"/></svg>Сложный</button>
+  </div>
+  <section class="board" aria-label="Игровое поле">
+    <div class="scores">
+      <div class="player">Вы<strong id="win">0</strong></div>
+      <div>Ничьи<strong id="draw">0</strong></div>
+      <div class="computer">Компьютер<strong id="loss">0</strong></div>
+    </div>
+    <div class="duel" aria-hidden="true">
+      <div class="ring player"><svg viewBox="0 0 64 64"><use href="#rock"/></svg></div>
+      <b>VS</b>
+      <div class="ring computer"><svg viewBox="0 0 64 64"><use href="#rock"/></svg></div>
+    </div>
+    <div class="message" role="status" aria-atomic="true">
+      <h2>Ваш ход</h2>
+      <p>Компьютер выбирает случайный жест</p>
+    </div>
+  </section>
+  <p id="hint">Выберите жест, чтобы начать</p>
+  <div class="choices" role="group" aria-label="Выберите жест">
+    <button data-move="rock"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#rock"/></svg>Камень</button>
+    <button data-move="scissors"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#scissors"/></svg>Ножницы</button>
+    <button data-move="paper"><svg viewBox="0 0 64 64" aria-hidden="true"><use href="#paper"/></svg>Бумага</button>
+  </div>
+  <button id="reset">
+    <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4v6h6M3 10a9 9 0 1 1 2 8"/></svg>
+    Сбросить статистику
+  </button>
+  <p id="notice" role="status" hidden>Сохранение недоступно. Счёт действует до закрытия страницы.</p>
+</main>
+<script>
+  const beats = { rock: 'scissors', scissors: 'paper', paper: 'rock' };
+  const names = { rock: 'камень', scissors: 'ножницы', paper: 'бумага' };
+  const moves = Object.keys(beats);
+  const titles = { win: 'Вы победили!', loss: 'Компьютер победил', draw: 'Ничья!' };
+  const board = document.querySelector('.board');
+  const buttons = document.querySelectorAll('[data-move]');
+  const [left, right] = board.querySelectorAll('use');
+  const round = document.getElementById('round');
+  const title = board.querySelector('h2');
+  const detail = board.querySelector('p');
+  const reducedMotion = window.matchMedia('(prefers-reduced-motion: reduce)');
+  const scores = { win: 0, draw: 0, loss: 0 };
+  const levels = [...document.querySelectorAll('[data-level]')];
+  const reset = document.getElementById('reset');
+  const hint = document.getElementById('hint');
+  const notice = document.getElementById('notice');
+  const storageKey = 'nexus.rps.v1';
+  const descriptions = {
+    easy: 'Компьютер иногда поддаётся',
+    normal: 'Компьютер выбирает случайный жест',
+    hard: 'Компьютер изучает ваши последние ходы'
+  };
+  const recent = [];
+  let level = 'normal';
+  let busy = false;
+
+  function save() {
+    try {
+      localStorage.setItem(storageKey, JSON.stringify({ scores, level }));
+      notice.hidden = true;
+    } catch {
+      notice.hidden = false;
+    }
+  }
+
+  function restore() {
+    let data;
+    try {
+      data = localStorage.getItem(storageKey);
+    } catch {
+      notice.hidden = false;
+      return;
+    }
+    if (!data) return;
+    try {
+      const saved = JSON.parse(data);
+      if (levels.some(item => item.dataset.level === saved.level)) level = saved.level;
+      for (const key of Object.keys(scores)) {
+        const value = saved.scores?.[key];
+        if (Number.isSafeInteger(value) && value >= 0) scores[key] = value;
+      }
+    } catch {
+      // Повреждённая запись не мешает начать новую игру.
+    }
+  }
+
+  function randomMove(options) {
+    return options[Math.floor(Math.random() * options.length)];
+  }
+
+  function chooseComputer(player) {
+    if (level === 'easy' && Math.random() < 0.35) return beats[player];
+    if (level === 'hard' && recent.length && Math.random() < 0.65) {
+      const counts = moves.map(move => recent.filter(item => item === move).length);
+      const maximum = Math.max(...counts);
+      const predicted = randomMove(moves.filter((move, index) => counts[index] === maximum));
+      return moves.find(move => beats[move] === predicted);
+    }
+    return randomMove(moves);
+  }
+
+  function lock(value) {
+    busy = value;
+    for (const item of [...buttons, ...levels, reset]) item.disabled = value;
+  }
+
+  function showRound() {
+    round.textContent = String(scores.win + scores.draw + scores.loss + 1).padStart(2, '0');
+  }
+
+  function showHands(player, computer) {
+    left.setAttribute('href', '#' + player);
+    right.setAttribute('href', '#' + computer);
+  }
+
+  function play(button) {
+    if (busy) return;
+    lock(true);
+    showRound();
+    const player = button.dataset.move;
+    const computer = chooseComputer(player);
+    recent.push(player);
+    if (recent.length > 8) recent.shift();
+    const result = player === computer ? 'draw' : beats[player] === computer ? 'win' : 'loss';
+    buttons.forEach(item => item.classList.toggle('selected', item === button));
+    delete board.dataset.result;
+    board.classList.add('rolling');
+    showHands('rock', 'rock');
+    title.textContent = 'Раз, два, три…';
+    detail.textContent = 'Ваш выбор — ' + names[player];
+
+    hint.textContent = 'Компьютер делает ход…';
+    setTimeout(() => {
+      board.classList.remove('rolling');
+      board.dataset.result = result;
+      showHands(player, computer);
+      document.getElementById(result).textContent = ++scores[result];
+      save();
+      title.textContent = titles[result];
+      detail.textContent = 'Вы — ' + names[player] + ' · Компьютер — ' + names[computer];
+      hint.textContent = 'Выберите жест для следующего раунда';
+      setTimeout(() => lock(false), reducedMotion.matches ? 0 : 400);
+    }, reducedMotion.matches ? 0 : 440);
+  }
+
+  function ready() {
+    showRound();
+    levels.forEach(item => item.setAttribute('aria-pressed', String(item.dataset.level === level)));
+    for (const result of Object.keys(scores)) {
+      document.getElementById(result).textContent = scores[result];
+    }
+    delete board.dataset.result;
+    buttons.forEach(button => button.classList.remove('selected'));
+    showHands('rock', 'rock');
+    title.textContent = 'Ваш ход';
+    detail.textContent = descriptions[level];
+    hint.textContent = 'Выберите жест, чтобы начать';
+  }
+
+  buttons.forEach(button => button.addEventListener('click', () => play(button)));
+  levels.forEach(item => item.addEventListener('click', () => {
+    if (busy || level === item.dataset.level) return;
+    level = item.dataset.level;
+    ready();
+    save();
+  }));
+  reset.addEventListener('click', () => {
+    if (busy) return;
+    recent.length = 0;
+    for (const key of Object.keys(scores)) scores[key] = 0;
+    ready();
+    save();
+  });
+  restore();
+  ready();
+</script>
+</body>
+</html>
