@@ -10,8 +10,42 @@ from codex_worker.worker import (
     ensure_private_directory,
     write_private_config,
     run_command,
+    describe_xingchi_error,
 )
 
+
+
+class XingchiDiagnosticTests(unittest.TestCase):
+    def test_rate_limit_error_includes_provider_code_and_retry_headers(self):
+        details = describe_xingchi_error(
+            429,
+            {
+                "Retry-After": "30",
+                "X-Request-ID": "provider-request-123",
+                "X-RateLimit-Remaining": "0",
+            },
+            b'{"error":{"type":"rate_limit_error","code":"rate_limit_exceeded","message":"Slow down"}}',
+        )
+        self.assertIn("429", details)
+        self.assertIn("rate_limit_exceeded", details)
+        self.assertIn("provider-request-123", details)
+        self.assertIn("Retry-After", details)
+        self.assertIn("Slow down", details)
+
+    def test_diagnostics_redact_api_and_bearer_secrets(self):
+        from unittest.mock import patch
+        with patch("codex_worker.worker.XINGCHI_API_KEY", "xingchi-secret"), \\
+             patch("codex_worker.worker.TOKEN", "worker-secret"), \\
+             patch("codex_worker.worker.DATABASE_URL", "postgres-secret"):
+            details = describe_xingchi_error(
+                429,
+                {},
+                b'{"error":{"message":"xingchi-secret Bearer worker-secret postgres-secret"}}',
+            )
+        self.assertNotIn("xingchi-secret", details)
+        self.assertNotIn("worker-secret", details)
+        self.assertNotIn("postgres-secret", details)
+        self.assertIn("[REDACTED]", details)
 
 
 class CommandEnvironmentTests(unittest.IsolatedAsyncioTestCase):
