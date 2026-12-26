@@ -27,7 +27,7 @@ from google.genai import types
 from .agent import ask_nexus, SYSTEM_PROMPT, calendar_model_request, calendar_model_finish
 from . import database
 from .config import get_settings
-from .security import current_user, validate_telegram_init_data
+from .security import codex_owner, current_user, validate_telegram_init_data
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger("nexus")
@@ -672,7 +672,7 @@ async def calendar_delete_event(event_id: int, user: dict = Depends(current_user
     return {"ok": True}
 
 @app.get("/api/codex/status")
-async def codex_status(user: dict = Depends(current_user)):
+async def codex_status(user: dict = Depends(codex_owner)):
     fallback = {
         "configured": False,
         "online": False,
@@ -723,7 +723,7 @@ async def codex_status(user: dict = Depends(current_user)):
 
 
 @app.post("/api/codex/run", status_code=202)
-async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
+async def codex_run(data: CodexRequest, user: dict = Depends(codex_owner)):
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if data.images:
@@ -762,7 +762,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
 
 
 @app.get("/api/codex/jobs/{job_id}")
-async def codex_job_status(job_id: str, user: dict = Depends(current_user)):
+async def codex_job_status(job_id: str, user: dict = Depends(codex_owner)):
     if not settings.codex_worker_url or not settings.codex_worker_token:
         raise HTTPException(status_code=503, detail="Codex Worker is not configured")
     if not re.fullmatch(r"[0-9a-fA-F-]{32,36}", job_id):
