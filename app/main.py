@@ -327,8 +327,8 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
 
     mentions_nexus = bool(re.search(r"\bnexus(?:[\s_-]*ai)?\b", text))
     infrastructure = bool(re.search(
-        r"(github|gitlab|репозитор|репо|исходник|код|render|сервер|воркер|деплой|логи|"
-        r"инфраструктур|api|ключ|секрет|переменн\w* окружен|environment|database|баз\w* данных|"
+        r"(github|gitlab|репозитор|репо|repository|repo|source code|исходник|код|render|сервер|воркер|worker|service|deployment|деплой|логи|"
+        r"инфраструктур|api|key|token|credentials|config|ключ|секрет|переменн\w* окружен|environment|database|баз\w* данных|"
         r"подключ|доступ|открой|посмотр|изуч|проверь|измени|редакт|управля|получ\w* данные|"
         r"клонир|скача|запусти|задепло|deploy|clone|connect|access|inspect|modify|fetch)",
         text,
