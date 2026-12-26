@@ -758,6 +758,10 @@ async def calendar_delete_event(event_id: int, user: dict = Depends(current_user
 
 @app.get("/api/codex/access")
 async def codex_access(user: dict = Depends(current_user)):
+    if settings.admin_telegram_id and int(user["id"]) == settings.admin_telegram_id:
+        return {"allowed": True, "admin_bypass": True, "ban": {
+            "banned": False, "permanent": False, "violations": 0, "banned_until": None
+        }}
     if not database.ready():
         raise HTTPException(status_code=503, detail="База ограничений Codex временно недоступна.")
     state = await database.get_codex_ban(int(user["id"]))
@@ -817,7 +821,8 @@ async def codex_status(user: dict = Depends(codex_user)):
 
 @app.post("/api/codex/run", status_code=202)
 async def codex_run(data: CodexRequest, user: dict = Depends(codex_user)):
-    violation = detect_codex_policy_violation(data.prompt)
+    is_admin = bool(settings.admin_telegram_id and int(user["id"]) == settings.admin_telegram_id)
+    violation = None if is_admin else detect_codex_policy_violation(data.prompt)
     if violation:
         rule_code, reason, duration_seconds = violation
         state = await database.register_codex_violation(
