@@ -81,7 +81,7 @@ function go(view){
   if(view==="calendar"){renderCalendar();loadCalendar();}
   if(view==="tasks")renderTasks();
   if(view==="notes")renderNotes();
-  if(view==="codex"){drawCodexWorkspace();loadCodexStatus();requestAnimationFrame(()=>$("codexInput")?.focus({preventScroll:true}));}
+  if(view==="codex"){showCodexRules();}
   
   document.querySelector(".workspace")?.scrollTo({top:0,behavior:"auto"});
 }
@@ -90,6 +90,43 @@ document.querySelectorAll("[data-go]").forEach(el=>el.addEventListener("click",(
 $("chatBack").onclick=()=>toggleTools();
 $("codexBack").onclick=()=>toggleTools();
 $("workspaceMenu").onclick=()=>toggleTools();
+
+function showCodexRules(message=""){
+  const gate=$("codexRulesGate"),workspace=$("codexWorkspace");
+  if(!gate||!workspace)return;
+  gate.hidden=false;workspace.hidden=true;
+  const status=$("codexGateStatus");
+  if(status)status.textContent=message||"Нажимая кнопку ниже, ты подтверждаешь, что ознакомился с правилами.";
+  const accept=$("codexRulesAccept");
+  if(accept){accept.disabled=false;accept.textContent="Я ознакомился. Войти в Codex ↗";}
+}
+async function enterCodex(){
+  const accept=$("codexRulesAccept"),status=$("codexGateStatus");
+  if(accept)accept.disabled=true;
+  if(status)status.textContent="Проверяю доступ по Telegram ID…";
+  try{
+    if(!initData)throw new Error("Открой NEXUS через Telegram, чтобы подтвердить аккаунт.");
+    const response=await fetch("/api/codex/access",{headers:{"X-Telegram-Init-Data":initData},cache:"no-store"});
+    const data=await response.json();
+    if(!response.ok||!data.allowed){
+      const ban=data.ban||data.detail?.ban||{};
+      let message=data.detail?.message||"Доступ к Codex заблокирован.";
+      if(ban.permanent)message="Доступ к Codex заблокирован навсегда для этого Telegram ID.";
+      else if(ban.banned_until)message="Доступ к Codex временно заблокирован до "+new Date(ban.banned_until).toLocaleString("ru-RU")+".";
+      if(status)status.textContent=message;
+      return;
+    }
+    $("codexRulesGate").hidden=true;
+    $("codexWorkspace").hidden=false;
+    drawCodexWorkspace();loadCodexStatus();
+    requestAnimationFrame(()=>$("codexInput")?.focus({preventScroll:true}));
+  }catch(error){
+    if(status)status.textContent=error.message||"Не удалось проверить доступ к Codex.";
+  }finally{
+    if(accept)accept.disabled=false;
+  }
+}
+$("codexRulesAccept")?.addEventListener("click",enterCodex);
 
 function plural(n,one,few,many){
   const x=n%100, y=n%10;
@@ -883,7 +920,7 @@ function drawCodexWorkspace(){
   box.replaceChildren();
   if(!codexHistory.length){
     const welcome=document.createElement("div");welcome.className="welcome-message";
-    welcome.innerHTML="<div class='welcome-mark codex-welcome-mark'>⌘</div><h2>Codex готов.</h2><p>Задавай задачи по NEXUS. Codex работает в отдельной копии репозитория.</p>";
+    welcome.innerHTML="<div class='welcome-mark codex-welcome-mark'>⌘</div><h2>Codex готов.</h2><p>Задавай задачи по коду в отдельной пустой рабочей среде.</p>";
     box.append(welcome);return;
   }
   codexHistory.forEach(item=>{
@@ -919,6 +956,12 @@ async function loadCodexStatus(){
   try{
     const response=await fetch("/api/codex/status",{headers:{"X-Telegram-Init-Data":initData}});
     const data=await response.json();
+    if(!response.ok){
+      const detail=data.detail;
+      $("codexStatus").textContent="● CODEX BLOCKED";
+      $("codexStatus").title=typeof detail==="string"?detail:(detail?.message||"Доступ к Codex заблокирован");
+      return;
+    }
     if(response.ok&&data.configured){
       $("codexStatus").textContent="● XINGCHI · ONLINE";
       $("codexStatus").title=data.message||"Codex готов к работе";
@@ -935,14 +978,19 @@ async function sendCodexWorkspaceMessage(value){
   const input=$("codexInput"),send=$("codexSend");
   input.disabled=true;send.disabled=true;
   if(!initData){pending.text="Открой NEXUS через Telegram-бота.";pending.pending=false;input.disabled=false;send.disabled=false;drawCodexWorkspace();return}
-  const previousContext=codexHistory.slice(-8,-2).map(item=>(item.from==="user"?"User: ":"Codex: ")+item.text).join("\n").slice(-6000);
-  const prompt=previousContext?"Previous conversation context:\n"+previousContext+"\n\nCurrent task:\n"+message:message;
+  const prompt=message;
   const requestId=window.crypto?.randomUUID?.()||"xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx".replace(/[xy]/g,c=>{const r=Math.random()*16|0;return(c==="x"?r:(r&3|8)).toString(16)});
   const pause=ms=>new Promise(resolve=>setTimeout(resolve,ms));
   const readJson=async response=>{
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера (HTTP "+response.status+")")}
-    if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
+    if(!response.ok){
+      const detail=data.detail;
+      const error=new Error(typeof detail==="string"?detail:(detail?.message||"Ошибка HTTP "+response.status));
+      error.code=detail&&typeof detail==="object"?detail.code:"";
+      error.ban=detail&&typeof detail==="object"?detail.ban:null;
+      throw error;
+    }
     return data;
   };
   try{
@@ -991,8 +1039,9 @@ async function sendCodexWorkspaceMessage(value){
     }
     if(Date.now()>=deadline)throw Error("Codex выполняет задачу дольше 10 минут. Задача сохранена на сервере.");
   }catch(error){
-    pending.text="Ошибка Codex: "+error.message;
-    $("codexStatus").textContent="● CODEX ERROR";
+    pending.text=error.code==="CODEX_POLICY_VIOLATION"?error.message:"Ошибка Codex: "+error.message;
+    $("codexStatus").textContent=error.code==="CODEX_POLICY_VIOLATION"?"● ACCESS REVOKED":"● CODEX ERROR";
+    if(error.code==="CODEX_POLICY_VIOLATION"||error.code==="CODEX_BANNED")showCodexRules(error.message);
   }
   pending.pending=false;persistCodexHistory();drawCodexWorkspace();
   input.disabled=false;send.disabled=false;input.focus({preventScroll:true});
