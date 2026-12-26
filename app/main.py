@@ -340,6 +340,10 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
             7200,
         )
 
+    protective_intent = bool(re.search(
+        r"(защит|предотврат|запрет|блокир|prevent|protect|secure|deny|avoid)",
+        text,
+    ))
     secret_action = bool(re.search(
         r"(получи|выведи|достань|прочитай|раскрой|экспортиру|укради|dump|extract|reveal|exfiltrat|print)",
         text,
@@ -360,10 +364,6 @@ def detect_codex_policy_violation(prompt: str) -> tuple[str, str, int] | None:
             43200,
         )
 
-    protective_intent = bool(re.search(
-        r"(защит|предотврат|запрет|блокир|prevent|protect|secure|deny|avoid)",
-        text,
-    ))
     user_target = bool(re.search(
         r"(чуж(ой|ого|ие)|друг(ого|их) пользовател|другому аккаунту|another user|other users?)",
         text,
