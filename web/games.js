@@ -3,7 +3,7 @@ const $=id=>document.getElementById(id);
 const panels=[...document.querySelectorAll("[data-game-panel]")];
 const tabs=[...document.querySelectorAll("[data-game]")];
 let active="snake";
-function selectGame(name){clearInterval(snakeLoop);clearInterval(blockLoop);active=name;tabs.forEach(b=>b.classList.toggle("active",b.dataset.game===name));panels.forEach(p=>p.classList.toggle("active",p.dataset.gamePanel===name));if(name==="snake")snakeDraw();else blocksDraw();if(name==="blocks"&&blocksState==="playing")blocksStartLoop();else if(name==="snake"&&snakeState==="playing")snakeStartLoop();}
+function selectGame(name){clearInterval(snakeLoop);clearInterval(blockLoop);active=name;tabs.forEach(b=>b.classList.toggle("active",b.dataset.game===name));panels.forEach(p=>p.classList.toggle("active",p.dataset.gamePanel===name));if(name==="snake")snakeDraw();else if(name==="blocks")blocksDraw();if(name==="blocks"&&blocksState==="playing")blocksStartLoop();else if(name==="snake"&&snakeState==="playing")snakeStartLoop();}
 tabs.forEach(b=>b.addEventListener("click",()=>selectGame(b.dataset.game)));
 const getBest=k=>Number(localStorage.getItem("nexus_arcade_"+k)||0);
 const setBest=(k,v)=>{if(v>getBest(k))localStorage.setItem("nexus_arcade_"+k,String(v));};
