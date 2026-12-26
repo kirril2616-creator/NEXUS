@@ -115,10 +115,11 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
       </section>
 
       <section class="view games-view" id="view-games">
-        <div class="games-head"><div><div class="games-kicker">NEXUS / ARCADE</div><h1>Игровая зона<span>.</span></h1><p>Два режима. Никакой лишней суеты.</p></div><span class="games-count">02 ИГРЫ</span></div>
+        <div class="games-head"><div><div class="games-kicker">NEXUS / ARCADE</div><h1>Игровая зона<span>.</span></h1><p>Два режима. Никакой лишней суеты.</p></div><span class="games-count">03 ИГРЫ</span></div>
         <div class="game-tabs" role="tablist" aria-label="Выбор игры">
           <button class="game-tab active" type="button" data-game="snake" role="tab" aria-selected="true"><span class="game-tab-icon">↝</span><span><b>Snake</b><small>Собери максимум</small></span></button>
           <button class="game-tab" type="button" data-game="blocks" role="tab" aria-selected="false"><span class="game-tab-icon">▦</span><span><b>Blocks</b><small>Собирай линии</small></span></button>
+          <button class="game-tab" type="button" data-game="rps" role="tab" aria-selected="false"><span class="game-tab-icon">✊</span><span><b>КНБ</b><small>Камень · ножницы · бумага</small></span></button>
         </div>
         <section class="game-panel active" data-game-panel="snake" aria-label="Snake">
           <div class="game-toolbar"><b class="game-name">Snake / Змейка</b><div class="game-meta"><div class="game-stat"><small>СЧЁТ</small><b id="snakeScore">0</b></div><div class="game-stat"><small>РЕКОРД</small><b id="snakeBest">0</b></div></div></div>
@@ -133,6 +134,9 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
           <div class="blocks-controls"><button class="game-control" id="blockLeft" aria-label="Влево">←</button><button class="game-control" id="blockRotate" aria-label="Повернуть">↻</button><button class="game-control" id="blockRight" aria-label="Вправо">→</button><button class="game-control" id="blockDown" aria-label="Вниз">↓</button><button class="game-control" id="blockDrop" aria-label="Сбросить фигуру">⇊</button></div>
           <div class="game-controls"><button class="game-control wide" id="blocksPause">Пауза</button></div>
           <p class="game-help">← → перемещение · ↑ поворот · ↓ ускорить · пробел сбросить фигуру.</p>
+        </section>
+        <section class="game-panel rps-game-panel" data-game-panel="rps" aria-label="Камень, ножницы, бумага">
+          <iframe class="rps-game-frame" src="/rps.html" title="Камень, ножницы, бумага" loading="lazy" allow="autoplay"></iframe>
         </section>
       </section>
       <section class="view content-view calendar-view" id="view-calendar">
