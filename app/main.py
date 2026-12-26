@@ -752,7 +752,7 @@ async def codex_run(data: CodexRequest, user: dict = Depends(current_user)):
         except (ValueError, AttributeError):
             worker_error = "Codex Worker request failed"
         safe_detail = str(worker_error)[:500]
-        safe_detail = re.sub(r"(?i)(sk-[a-z0-9_-]{8,}|bearer\\s+[a-z0-9._~-]{8,})", "[REDACTED]", safe_detail)
+        safe_detail = re.sub(r"(?i)(sk-[a-z0-9_-]{8,}|bearer\s+[a-z0-9._~-]{8,})", "[REDACTED]", safe_detail)
         logger.error("Codex Worker returned HTTP %s: %s", response.status_code, safe_detail)
         raise HTTPException(status_code=response.status_code, detail=safe_detail)
     try:
