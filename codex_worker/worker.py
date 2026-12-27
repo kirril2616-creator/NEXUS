@@ -1315,11 +1315,29 @@ def list_workspace_export_files(root: Path) -> list[dict]:
 
 
 async def restore_workspace_for_export(user_id: int, root: Path) -> None:
-    conflicts = await ensure_workspace(user_id, root)
+    marker = root / ".git" / "config"
+    is_scratch = False
+    if marker.is_file():
+        mode_code, mode, _ = await run_command(
+            ["git", "config", "--local", "--get", "nexus.workspace"], root, timeout=15
+        )
+        is_scratch = mode_code == 0 and mode.strip() == "scratch"
+
+    if is_scratch:
+        code, output, error = await run_command(
+            ["git", "diff", "--name-only", "--diff-filter=U"], root, timeout=30
+        )
+        if code:
+            raise HTTPException(status_code=500, detail="Не удалось проверить рабочую область Codex: " + error[-500:])
+        conflicts = [line.strip() for line in output.splitlines() if line.strip()]
+    else:
+        conflicts = await ensure_workspace(user_id, root)
+
     markers = await find_conflict_marker_files(root)
     unresolved = sorted(set(conflicts + markers))
     if unresolved:
-        await resolve_workspace_conflicts(root, unresolved, user_id)
+        async with global_slots:
+            await resolve_workspace_conflicts(root, unresolved, user_id)
 
 
 def resolve_export_file(root: Path, relative_path: str) -> Path:
