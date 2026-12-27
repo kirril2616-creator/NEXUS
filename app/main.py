@@ -275,7 +275,7 @@ class SpeechRequest(BaseModel):
     text: str = Field(min_length=1, max_length=4000)
 
 class ChatRequest(BaseModel):
-    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya|nvidia)$")
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
     model: str | None = Field(default=None, max_length=120)
     chat_id: int | None = Field(default=None, gt=0)
     message: str = Field(default="", max_length=8000)
@@ -285,7 +285,7 @@ class ChatRequest(BaseModel):
     web_search: bool = False
 
 class ChatCreateRequest(BaseModel):
-    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya|nvidia)$")
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
     model: str | None = Field(default=None, max_length=120)
 
 
@@ -544,7 +544,7 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
 
 @app.get("/api/assistant/chats")
 async def assistant_chats(provider: str = "gemini", user: dict = Depends(current_user)):
-    if provider not in {"gemini", "mistral", "groq", "vaaya", "nvidia"}:
+    if provider not in {"gemini", "mistral", "groq", "vaaya"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
@@ -557,8 +557,6 @@ async def assistant_create_chat(data: ChatCreateRequest, user: dict = Depends(cu
         raise HTTPException(status_code=503, detail="Chat database is not connected")
     if data.provider == "vaaya" and data.model not in {None, "openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
-    if data.provider == "nvidia" and data.model not in {None, "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
-        raise HTTPException(status_code=400, detail="Выбери доступную модель NVIDIA.")
     chat = await database.create_chat(user["id"], data.provider, data.model)
     return {"chat": chat}
 
@@ -578,8 +576,6 @@ async def assistant_chat_messages(chat_id: int, user: dict = Depends(current_use
 async def assistant_identity(data: ChatRequest, user: dict = Depends(current_user)):
     if data.provider == "vaaya" and data.model not in {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
-    if data.provider == "nvidia" and data.model not in {None, "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
-        raise HTTPException(status_code=400, detail="Выбери доступную модель NVIDIA.")
     try:
         from .agent import identify_nexus_model
         result = await asyncio.to_thread(identify_nexus_model, data.provider, data.model)
@@ -620,16 +616,12 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=503, detail="Groq API key is not configured")
     if data.provider == "vaaya" and not settings.vaaya_api_key:
         raise HTTPException(status_code=503, detail="Vaaya API key is not configured")
-    if data.provider == "nvidia" and not settings.nvidia_api_key:
-        raise HTTPException(status_code=503, detail="NVIDIA API key is not configured. Add NVIDIA_API_KEY in Render environment variables.")
     if data.provider == "vaaya" and data.model not in {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
     if data.provider == "vaaya" and images:
         raise HTTPException(status_code=400, detail="Отправка изображений через Vaaya пока не поддерживается. Для фото выбери Gemini.")
     if data.provider == "groq" and images:
         raise HTTPException(status_code=400, detail="Groq пока поддерживает только текстовые сообщения. Для фото выбери Gemini.")
-    if data.provider == "nvidia" and images:
-        raise HTTPException(status_code=400, detail="NVIDIA NIM пока подключён в текстовом режиме. Для фото выбери Gemini.")
     chat = await database.get_chat(user["id"], data.chat_id) if data.chat_id is not None else None
     if data.chat_id is not None and not chat:
         raise HTTPException(status_code=404, detail="Чат не найден")
@@ -1361,7 +1353,7 @@ async def admin_user_history(
     limit: int = 100,
     admin: dict = Depends(require_admin),
 ):
-    if provider not in {"gemini", "mistral", "groq", "vaaya", "nvidia"}:
+    if provider not in {"gemini", "mistral", "groq", "vaaya"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if limit < 1 or limit > 200:
         raise HTTPException(status_code=400, detail="Limit must be between 1 and 200")
