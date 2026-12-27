@@ -45,14 +45,6 @@ async def connect(database_url: str) -> None:
               AND chats.provider = messages.provider
         """)
         await conn.execute("ALTER TABLE nexus_chat_messages ALTER COLUMN chat_id SET NOT NULL")
-        await conn.execute("""
-            DO $ BEGIN
-                ALTER TABLE nexus_chat_messages
-                ADD CONSTRAINT fk_nexus_chat_messages_chat
-                FOREIGN KEY (chat_id) REFERENCES nexus_chats(id) ON DELETE CASCADE;
-            EXCEPTION WHEN duplicate_object THEN NULL;
-            END $
-        """)
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_nexus_chat_user_created ON nexus_chat_messages (telegram_user_id, created_at, id)")
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_nexus_chat_messages_chat ON nexus_chat_messages (chat_id, id)")
         await conn.execute("CREATE INDEX IF NOT EXISTS idx_nexus_chats_user_provider_updated ON nexus_chats (telegram_user_id, provider, updated_at DESC)")
