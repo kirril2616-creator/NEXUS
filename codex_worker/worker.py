@@ -1314,6 +1314,14 @@ def list_workspace_export_files(root: Path) -> list[dict]:
     return files
 
 
+async def restore_workspace_for_export(user_id: int, root: Path) -> None:
+    conflicts = await ensure_workspace(user_id, root)
+    markers = await find_conflict_marker_files(root)
+    unresolved = sorted(set(conflicts + markers))
+    if unresolved:
+        await resolve_workspace_conflicts(root, unresolved, user_id)
+
+
 def resolve_export_file(root: Path, relative_path: str) -> Path:
     if not relative_path or len(relative_path) > 500:
         raise HTTPException(status_code=400, detail="Некорректный путь к файлу.")
@@ -1348,6 +1356,7 @@ async def list_agent_workspace_files(
         return {"files": []}
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
+        await restore_workspace_for_export(telegram_user_id, root)
         return {"files": list_workspace_export_files(root)}
 
 
@@ -1363,6 +1372,7 @@ async def download_agent_workspace_file(
         raise HTTPException(status_code=404, detail="Файл не найден.")
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
+        await restore_workspace_for_export(telegram_user_id, root)
         target = resolve_export_file(root, path)
         content = target.read_bytes()
     filename = quote(target.name)
@@ -1384,6 +1394,7 @@ async def download_agent_workspace_archive(
         raise HTTPException(status_code=404, detail="Рабочее пространство пока пустое.")
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
+        await restore_workspace_for_export(telegram_user_id, root)
         files = list_workspace_export_files(root)
         if not files:
             raise HTTPException(status_code=404, detail="В рабочем пространстве пока нет файлов для архива.")
