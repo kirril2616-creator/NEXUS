@@ -932,6 +932,96 @@ async def codex_job_status(job_id: str, user: dict = Depends(codex_user)):
         raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
 
 
+@app.get("/api/codex/files")
+async def codex_workspace_files(user: dict = Depends(codex_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+            response = await client.get(
+                settings.codex_worker_url.rstrip("/") + "/workspace/files",
+                params={"telegram_user_id": int(user["id"])},
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
+            )
+        response.raise_for_status()
+        return response.json()
+    except httpx.HTTPStatusError as exc:
+        try:
+            detail = exc.response.json().get("detail", "Codex file listing failed")
+        except (ValueError, AttributeError):
+            detail = "Codex file listing failed"
+        raise HTTPException(status_code=exc.response.status_code, detail=str(detail)[:500]) from exc
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Истекло время ожидания списка файлов Codex.") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex workspace file listing failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+
+
+@app.get("/api/codex/file")
+async def codex_workspace_file(path: str, user: dict = Depends(codex_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(45.0, connect=8.0)) as client:
+            response = await client.get(
+                settings.codex_worker_url.rstrip("/") + "/workspace/file",
+                params={"telegram_user_id": int(user["id"]), "path": path},
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
+            )
+        if response.status_code >= 400:
+            try:
+                detail = response.json().get("detail", "Codex file download failed")
+            except (ValueError, AttributeError):
+                detail = "Codex file download failed"
+            raise HTTPException(status_code=response.status_code, detail=str(detail)[:500])
+        return Response(
+            content=response.content,
+            media_type=response.headers.get("content-type", "application/octet-stream"),
+            headers={
+                "Content-Disposition": response.headers.get("content-disposition", 'attachment; filename="codex-file"'),
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Истекло время ожидания скачивания файла Codex.") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex workspace file download failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+
+
+@app.get("/api/codex/archive")
+async def codex_workspace_archive(user: dict = Depends(codex_user)):
+    if not settings.codex_worker_url or not settings.codex_worker_token:
+        raise HTTPException(status_code=503, detail="Codex Worker is not configured")
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(90.0, connect=8.0)) as client:
+            response = await client.get(
+                settings.codex_worker_url.rstrip("/") + "/workspace/archive",
+                params={"telegram_user_id": int(user["id"])},
+                headers={"X-Nexus-Worker-Token": settings.codex_worker_token},
+            )
+        if response.status_code >= 400:
+            try:
+                detail = response.json().get("detail", "Codex archive download failed")
+            except (ValueError, AttributeError):
+                detail = "Codex archive download failed"
+            raise HTTPException(status_code=response.status_code, detail=str(detail)[:500])
+        return Response(
+            content=response.content,
+            media_type="application/zip",
+            headers={
+                "Content-Disposition": 'attachment; filename="codex-project.zip"',
+                "X-Content-Type-Options": "nosniff",
+            },
+        )
+    except httpx.TimeoutException as exc:
+        raise HTTPException(status_code=504, detail="Истекло время ожидания создания ZIP-архива Codex.") from exc
+    except httpx.HTTPError as exc:
+        logger.exception("Codex workspace archive download failed")
+        raise HTTPException(status_code=502, detail="Could not connect to Codex Worker") from exc
+
+
 @app.get("/api/images/quota")
 async def image_quota(user: dict = Depends(current_user)):
     if not database.ready():
