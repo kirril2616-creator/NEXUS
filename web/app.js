@@ -384,12 +384,13 @@ function drawHistory(){
   box.scrollTop=box.scrollHeight;
 }
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
-function switchProvider(provider){
+function switchProvider(provider,forceNewChat=false){
   stopMessageSpeech();
   if(!["gemini","mistral","groq","vaaya","nvidia"].includes(provider))return;
   if(activeProvider===provider&&provider!=="vaaya"&&provider!=="nvidia")return;
   chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
-  activeProvider=provider;activeChatId=chatIdsByProvider[provider];history=[];
+  activeProvider=provider;activeChatId=forceNewChat?null:chatIdsByProvider[provider];
+  if(forceNewChat){chatIdsByProvider[provider]=null;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider))}history=[];
   if(provider==="gemini")geminiHistory=history;else if(provider==="mistral")mistralHistory=history;else if(provider==="groq")groqHistory=history;else if(provider==="nvidia")nvidiaHistory=history;else vaayaHistory=history;
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
   const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
@@ -406,7 +407,7 @@ function switchProvider(provider){
   $("webSearchButton").disabled=false;
   $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya"||provider==="nvidia")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
-  updateActiveChatHeader(null);drawHistory();loadChatList(provider,true);
+  updateActiveChatHeader(null);drawHistory();if(forceNewChat)createNewChat(false);else loadChatList(provider,true);
 }
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{
   if(el.dataset.provider==="vaaya"||el.dataset.provider==="nvidia"){
@@ -418,15 +419,17 @@ document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("cl
   switchProvider(el.dataset.provider);closeModelPicker();
 }));
 document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.addEventListener("click",()=>{
+  const changed=selectedVaayaModel!==el.dataset.vaayaModel;
   selectedVaayaModel=el.dataset.vaayaModel;
   localStorage.setItem("nexus_vaaya_model",selectedVaayaModel);
-  switchProvider("vaaya");
+  switchProvider("vaaya",changed);
   closeModelPicker();
 }));
 document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.addEventListener("click",()=>{
+  const changed=selectedNvidiaModel!==el.dataset.nvidiaModel;
   selectedNvidiaModel=el.dataset.nvidiaModel;
   localStorage.setItem("nexus_nvidia_model",selectedNvidiaModel);
-  switchProvider("nvidia");
+  switchProvider("nvidia",changed);
   closeModelPicker();
 }));
 $("vaayaModelBack").onclick=()=>{

@@ -578,7 +578,7 @@ async def assistant_chat_messages(chat_id: int, user: dict = Depends(current_use
 async def assistant_identity(data: ChatRequest, user: dict = Depends(current_user)):
     if data.provider == "vaaya" and data.model not in {"openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
-    if data.provider == "nvidia" and data.model not in {"nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
+    if data.provider == "nvidia" and data.model not in {None, "nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель NVIDIA.")
     try:
         from .agent import identify_nexus_model
