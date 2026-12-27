@@ -1370,8 +1370,6 @@ async def list_agent_workspace_files(
 ):
     require_internal_token(x_nexus_worker_token)
     root = workspace_path(telegram_user_id)
-    if not root.is_dir():
-        return {"files": []}
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
         await restore_workspace_for_export(telegram_user_id, root)
@@ -1386,8 +1384,6 @@ async def download_agent_workspace_file(
 ):
     require_internal_token(x_nexus_worker_token)
     root = workspace_path(telegram_user_id)
-    if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Файл не найден.")
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
         await restore_workspace_for_export(telegram_user_id, root)
@@ -1408,8 +1404,6 @@ async def download_agent_workspace_archive(
 ):
     require_internal_token(x_nexus_worker_token)
     root = workspace_path(telegram_user_id)
-    if not root.is_dir():
-        raise HTTPException(status_code=404, detail="Рабочее пространство пока пустое.")
     lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
     async with lock:
         await restore_workspace_for_export(telegram_user_id, root)
