@@ -99,22 +99,73 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
             <button id="codexRulesAccept" class="codex-rules-accept" type="button">Я ознакомился. Войти в Codex <span>↗</span></button>
           </div>
         </div>
-        <div id="codexWorkspace" hidden>
-          <div class="chat-header">
-            <button id="codexBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer">☰</button>
-            <div class="chat-title"><span class="chat-title-kicker">NEXUS / CODEX WORKSPACE</span><b>Codex</b><small>Изолированная среда · Xingchi</small></div>
-            <div class="chat-header-actions">
-              <span class="codex-model-label"><i></i> GPT-6.3 ASTRA</span>
-              <button id="clearCodexChat" class="clear-button" type="button" aria-label="Очистить историю Codex" title="Очистить историю Codex">↻</button>
+        <div id="codexWorkspace" hidden class="codex-workspace">
+          <header class="codex-topbar">
+            <div class="codex-brand-group">
+              <button id="codexBack" class="codex-icon-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer">☰</button>
+              <div class="codex-brand-copy">
+                <span class="codex-kicker">NEXUS / DEVELOPMENT ENVIRONMENT</span>
+                <b>Codex Studio</b>
+                <small>Пространство для разработки и анализа кода</small>
+              </div>
             </div>
-          </div>
-          <div class="model-status-line"><span id="codexStatus">● CODEX WORKSPACE</span><span>Отдельная пустая рабочая среда</span></div>
-          <div id="codexMessages" class="chat-messages"><div class="welcome-message"><div class="welcome-mark codex-welcome-mark">⌘</div><h2>Codex готов.</h2><p>Задавай задачи по коду. Рабочая среда не подключена к внешним репозиториям.</p></div></div>
-          <div class="chat-bottom">
-            <div class="suggestions codex-suggestions"><button class="suggestion" type="button">Создай небольшой веб-инструмент</button><button class="suggestion" type="button">Проверь этот фрагмент кода</button><button class="suggestion" type="button">Предложи улучшения интерфейса</button></div>
-            <form id="codexForm" class="chat-compose codex-compose"><input id="codexInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Опиши задачу для Codex..." maxlength="10000"><button id="codexSend" type="submit" aria-label="Отправить задачу">↑</button></form>
-            <div class="chat-disclaimer">Codex работает в изолированной среде без подключения к репозиториям и серверам</div>
-          </div>
+            <div class="codex-top-actions">
+              <span id="codexStatus" class="codex-status-pill">● ПРОВЕРКА...</span>
+              <span class="codex-model-label"><i></i> GPT-6.3 ASTRA</span>
+              <button id="clearCodexChat" class="codex-new-task" type="button" title="Начать новую задачу"><span>＋ Новая задача</span><b>＋</b></button>
+            </div>
+          </header>
+          <aside class="codex-sidebar">
+            <div class="codex-side-section">
+              <div class="codex-section-label">РАБОЧАЯ СРЕДА</div>
+              <div class="codex-environment-card"><div class="codex-env-icon">⌘</div><div><b>Sandbox workspace</b><small>Изолированная среда</small></div><i class="codex-env-dot"></i></div>
+              <p class="codex-side-muted">Codex выполняет задачи в отдельном пространстве. Репозитории и серверы NEXUS не подключены.</p>
+            </div>
+            <div class="codex-side-divider"></div>
+            <div class="codex-side-section">
+              <div class="codex-section-label">КАК ПОСТАВИТЬ ЗАДАЧУ</div>
+              <div class="codex-workflow-step"><span>01</span><div><b>Опиши цель</b><small>Что должно получиться?</small></div></div>
+              <div class="codex-workflow-step"><span>02</span><div><b>Укажи ограничения</b><small>Язык, технологии, условия.</small></div></div>
+              <div class="codex-workflow-step"><span>03</span><div><b>Проверь результат</b><small>Код, файлы и diff в ответе.</small></div></div>
+            </div>
+            <div class="codex-side-tip"><span>ПОДСКАЗКА</span><p>Чем точнее задача и ожидаемый результат, тем меньше гадания и лишних правок.</p></div>
+          </aside>
+          <main class="codex-main">
+            <div class="codex-thread-heading">
+              <div><span class="codex-section-label">ТЕКУЩАЯ СЕССИЯ</span><h2>Рабочая область</h2><p>Создавай проекты, разбирай ошибки и проси объяснить решения.</p></div>
+              <span class="codex-thread-tag">CODE · REVIEW · BUILD</span>
+            </div>
+            <div id="codexMessages" class="chat-messages codex-messages">
+              <div class="welcome-message"><div class="welcome-mark codex-welcome-mark">⌘</div><h2>Что будем создавать?</h2><p>Опиши задачу обычным языком. Codex разберёт требования и начнёт работу.</p><div class="codex-welcome-hints"><span>Генерация кода</span><span>Поиск ошибок</span><span>Рефакторинг</span></div></div>
+            </div>
+            <div class="codex-bottom">
+              <div class="codex-suggestions">
+                <button class="suggestion" type="button">Создай веб-приложение с нуля</button>
+                <button class="suggestion" type="button">Найди ошибку и объясни причину</button>
+                <button class="suggestion" type="button">Проведи ревью моего кода</button>
+                <button class="suggestion" type="button">Улучши архитектуру проекта</button>
+              </div>
+              <form id="codexForm" class="codex-compose"><input id="codexInput" autocomplete="off" enterkeyhint="send" inputmode="text" placeholder="Опиши задачу для Codex..." maxlength="10000"><button id="codexSend" type="submit" aria-label="Отправить задачу">↑</button></form>
+              <div class="codex-compose-footer"><span>ENTER · ОТПРАВИТЬ ЗАДАЧУ</span><span>Ответы могут содержать ошибки. Проверяй результат.</span></div>
+            </div>
+          </main>
+          <aside class="codex-inspector">
+            <div class="codex-inspector-section">
+              <div class="codex-section-label">КОНФИГУРАЦИЯ</div>
+              <div class="codex-info-row"><span>Модель</span><b>GPT-6.3 Astra</b></div>
+              <div class="codex-info-row"><span>Провайдер</span><b>Xingchi</b></div>
+              <div class="codex-info-row"><span>Режим</span><b>Sandbox</b></div>
+              <div class="codex-info-row"><span>Доступ к NEXUS</span><b class="codex-no-access">Отключён</b></div>
+            </div>
+            <div class="codex-inspector-divider"></div>
+            <div class="codex-inspector-section">
+              <div class="codex-section-label">ЧТО ВЕРНЁТ CODEX</div>
+              <div class="codex-output-item"><span>01</span><div><b>Решение</b><small>Объяснение выполненной задачи.</small></div></div>
+              <div class="codex-output-item"><span>02</span><div><b>Изменённые файлы</b><small>Если задача создала или изменила файлы.</small></div></div>
+              <div class="codex-output-item"><span>03</span><div><b>Diff</b><small>Сводка и текст изменений, если доступны.</small></div></div>
+            </div>
+            <div class="codex-inspector-note"><b>ВАЖНО</b><p>Это отдельная песочница. Она не редактирует основной NEXUS и не выполняет деплой.</p></div>
+          </aside>
         </div>
       </section>
 

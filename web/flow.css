@@ -504,3 +504,105 @@ main{width:100%;max-width:none;margin:0 auto}
   flex:0 0 auto;
   margin-top:auto;
 }
+
+/* Codex Studio: dedicated coding workspace */
+.codex-view #codexWorkspace.codex-workspace:not([hidden]){display:grid;grid-template-columns:224px minmax(0,1fr) 248px;grid-template-rows:72px minmax(0,1fr);width:100%;height:100%;min-width:0;min-height:0;overflow:hidden;background:#070707}
+.codex-workspace .codex-topbar{grid-column:1/-1;display:flex;align-items:center;justify-content:space-between;gap:18px;min-width:0;padding:0 24px;border-bottom:1px solid #252525;background:linear-gradient(180deg,#0d0d0d,#080808)}
+.codex-brand-group,.codex-top-actions{display:flex;align-items:center;min-width:0;gap:13px}
+.codex-icon-button{width:36px;height:36px;flex:0 0 36px;border:1px solid #303030;border-radius:10px;background:#101010;color:#ddd;font-size:16px;cursor:pointer}
+.codex-brand-copy{display:flex;flex-direction:column;gap:3px;min-width:0}
+.codex-kicker,.codex-section-label{font:8px var(--mono);letter-spacing:.16em;color:#777}
+.codex-brand-copy>b{font:600 17px var(--display);letter-spacing:-.03em;color:#f5f5f5}
+.codex-brand-copy>small{font-size:9px;color:#777}
+.codex-status-pill{padding:8px 10px;border:1px solid #2c382e;border-radius:7px;background:#0b130d;color:#b5d5ba;font:8px var(--mono);letter-spacing:.08em;white-space:nowrap}
+.codex-workspace .codex-model-label{height:32px;padding:0 11px;border:1px solid #303030;border-radius:8px;background:#111;color:#ddd;font:8px var(--mono);letter-spacing:.07em}
+.codex-workspace .codex-model-label i{width:6px;height:6px;border-radius:50%;background:#ddd;box-shadow:0 0 9px #fff8}
+.codex-new-task{height:36px;padding:0 13px;border:1px solid #eee;border-radius:8px;background:#eee;color:#080808;font:600 9px var(--mono);cursor:pointer;white-space:nowrap}
+.codex-new-task>b{display:none}
+.codex-sidebar,.codex-inspector{min-width:0;min-height:0;overflow-y:auto;background:#090909;scrollbar-width:thin;scrollbar-color:#333 transparent}
+.codex-sidebar{padding:24px 16px;border-right:1px solid #242424}
+.codex-side-section{display:flex;flex-direction:column;gap:13px}
+.codex-environment-card{display:flex;align-items:center;gap:10px;padding:12px;border:1px solid #292929;border-radius:10px;background:linear-gradient(135deg,#141414,#0d0d0d)}
+.codex-env-icon{width:34px;height:34px;display:grid;place-items:center;border:1px solid #383838;border-radius:8px;background:#1a1a1a;color:#eee;font-size:18px}
+.codex-environment-card>div:nth-child(2){display:flex;flex-direction:column;gap:4px;min-width:0}
+.codex-environment-card b{font:10px var(--mono);color:#e5e5e5}
+.codex-environment-card small,.codex-side-muted,.codex-workflow-step small{font-size:9px;line-height:1.55;color:#777}
+.codex-env-dot{width:6px;height:6px;margin-left:auto;border-radius:50%;background:#aaa;box-shadow:0 0 8px #aaa8}
+.codex-side-muted{margin:0;line-height:1.7}
+.codex-side-divider,.codex-inspector-divider{height:1px;margin:22px 0;background:#252525}
+.codex-workflow-step{display:flex;gap:11px;align-items:flex-start}
+.codex-workflow-step>span,.codex-output-item>span{font:9px var(--mono);color:#686868;padding-top:2px}
+.codex-workflow-step>div,.codex-output-item>div{display:flex;flex-direction:column;gap:4px}
+.codex-workflow-step b,.codex-output-item b{font-size:10px;font-weight:500;color:#ddd}
+.codex-side-tip{margin-top:24px;padding:13px;border:1px solid #292929;border-radius:9px;background:#0e0e0e}
+.codex-side-tip>span,.codex-inspector-note>b{font:8px var(--mono);letter-spacing:.13em;color:#aaa}
+.codex-side-tip p,.codex-inspector-note p{margin:7px 0 0;font-size:9px;line-height:1.7;color:#888}
+.codex-main{display:flex;flex-direction:column;min-width:0;min-height:0;overflow:hidden;background:radial-gradient(ellipse at 50% 0%,#111 0%,#080808 58%)}
+.codex-thread-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:20px 28px 15px;border-bottom:1px solid #1f1f1f}
+.codex-thread-heading h2{margin:6px 0 4px;color:#eee;font:500 19px var(--display);letter-spacing:-.03em}
+.codex-thread-heading p{margin:0;color:#777;font-size:9px}
+.codex-thread-tag{padding:7px 9px;border:1px solid #292929;border-radius:6px;color:#777;font:7px var(--mono);letter-spacing:.1em;white-space:nowrap}
+.codex-view #codexWorkspace>.codex-main>.codex-messages{flex:1 1 auto;width:100%;height:0;min-height:0;padding:24px clamp(18px,4vw,58px);overflow:auto;scrollbar-width:thin;scrollbar-color:#333 transparent}
+.codex-view .codex-messages .welcome-message{gap:10px}
+.codex-view .codex-messages .welcome-message h2{font-size:26px}
+.codex-view .codex-messages .welcome-message p{max-width:380px;font-size:10px;line-height:1.7}
+.codex-welcome-hints{display:flex;flex-wrap:wrap;justify-content:center;gap:7px;margin-top:8px}
+.codex-welcome-hints span{padding:7px 9px;border:1px solid #292929;border-radius:6px;color:#999;font:8px var(--mono)}
+.codex-view .codex-messages .message-row{width:100%;max-width:920px;margin:0 auto 22px}
+.codex-view .codex-messages .message{font-size:12px;line-height:1.75;border-radius:10px}
+.codex-view .codex-messages .bot-message{background:#111;border-color:#292929}
+.codex-view .codex-messages .user-message{background:#e8e8e8;color:#090909}
+.codex-bottom{flex:0 0 auto;padding:12px clamp(14px,3vw,34px) 15px;border-top:1px solid #242424;background:#090909}
+.codex-view .codex-suggestions{display:flex;gap:7px;overflow-x:auto;padding:0 0 10px;scrollbar-width:none}
+.codex-view .codex-suggestions::-webkit-scrollbar{display:none}
+.codex-view .codex-suggestions .suggestion{flex:0 0 auto;min-height:30px;padding:7px 10px;border:1px solid #303030;border-radius:7px;background:#101010;color:#aaa;font-size:8px;white-space:nowrap}
+.codex-view .codex-suggestions .suggestion:hover{background:#191919}
+.codex-view .codex-compose{display:flex;align-items:center;gap:10px;min-height:58px;padding:7px 8px 7px 17px;border:1px solid #444;border-radius:12px;background:#101010;box-shadow:0 10px 35px #0007}
+.codex-view #codexInput{flex:1;min-width:0;height:42px;border:0;outline:0;background:transparent;color:#f4f4f4;font:12px var(--body)}
+.codex-view #codexInput::placeholder{color:#777}
+.codex-view #codexSend{width:42px;height:42px;flex:0 0 42px;border:0;border-radius:9px;background:#eee;color:#080808;font-size:23px}
+.codex-compose-footer{display:flex;justify-content:space-between;gap:10px;padding:8px 2px 0;color:#626262;font:7px var(--mono);letter-spacing:.06em}
+.codex-inspector{padding:24px 17px;border-left:1px solid #242424}
+.codex-inspector-section{display:flex;flex-direction:column;gap:15px}
+.codex-info-row{display:flex;flex-direction:column;gap:5px}
+.codex-info-row span{font-size:8px;color:#777}
+.codex-info-row b{font:9px var(--mono);color:#ddd}
+.codex-info-row .codex-no-access{color:#999}
+.codex-output-item{display:flex;gap:10px;align-items:flex-start}
+.codex-output-item small{font-size:8px;line-height:1.5;color:#777}
+.codex-inspector-note{margin-top:26px;padding:13px;border:1px solid #303030;border-radius:9px;background:#0e0e0e}
+@media(max-width:980px){
+ .codex-view #codexWorkspace.codex-workspace:not([hidden]){grid-template-columns:190px minmax(0,1fr);grid-template-rows:66px minmax(0,1fr)}
+ .codex-inspector{display:none}
+ .codex-workspace .codex-topbar{padding:0 16px}
+}
+@media(max-width:680px){
+ .codex-view #codexWorkspace.codex-workspace:not([hidden]){grid-template-columns:minmax(0,1fr);grid-template-rows:62px minmax(0,1fr)}
+ .codex-sidebar,.codex-inspector{display:none}
+ .codex-workspace .codex-topbar{padding:0 10px;gap:7px}
+ .codex-brand-group,.codex-top-actions{gap:7px}
+ .codex-icon-button{width:32px;height:32px;flex-basis:32px;border-radius:8px}
+ .codex-kicker{font-size:6px;letter-spacing:.09em}
+ .codex-brand-copy>b{font-size:14px}
+ .codex-brand-copy>small{display:none}
+ .codex-status-pill{padding:6px 7px;font-size:6px}
+ .codex-workspace .codex-model-label{display:none}
+ .codex-new-task{width:32px;height:32px;padding:0;border-radius:8px;font-size:0}
+ .codex-new-task>b{display:block;font-size:18px;font-weight:400}
+ .codex-thread-heading{padding:13px 15px 11px}
+ .codex-thread-heading h2{font-size:16px}
+ .codex-thread-heading p{font-size:8px}
+ .codex-thread-tag{display:none}
+ .codex-view #codexWorkspace>.codex-main>.codex-messages{padding:15px 12px}
+ .codex-view .codex-messages .welcome-message h2{font-size:22px}
+ .codex-view .codex-messages .welcome-message p{font-size:9px}
+ .codex-bottom{padding:8px 9px calc(11px + env(safe-area-inset-bottom))}
+ .codex-view .codex-suggestions{gap:6px;padding-bottom:8px}
+ .codex-view .codex-suggestions .suggestion{min-height:29px;padding:6px 8px;font-size:7px}
+ .codex-view .codex-compose{min-height:52px;padding:5px 6px 5px 12px;border-radius:10px}
+ .codex-view #codexInput{height:40px;font-size:11px}
+ .codex-view #codexSend{width:38px;height:38px;flex-basis:38px}
+ .codex-compose-footer{font-size:6px}
+ .codex-compose-footer span:last-child{display:none}
+}
+@media(prefers-reduced-motion:reduce){.codex-view .codex-new-task,.codex-view .codex-suggestions .suggestion{transition:none}}
