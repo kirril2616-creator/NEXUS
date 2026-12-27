@@ -3,7 +3,9 @@ import difflib
 import errno
 import grp
 import hmac
+import io
 import json
+import mimetypes
 import logging
 import os
 import pwd
@@ -12,6 +14,8 @@ import secrets
 import shutil
 import signal
 import uuid
+import zipfile
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -1067,7 +1071,10 @@ async def execute_codex_request(data: RunRequest):
                     "and other conversational requests, answer normally without changing any files. "
                     "Never create or leave Git conflict markers in files. "
                     "Do not commit, push, reset, clean, switch branches, add Git remotes, or rewrite Git history. "
-                    "Keep all changes as uncommitted workspace edits and never discard pre-existing user changes.\n\n"
+                    "Keep all changes as uncommitted workspace edits and never discard pre-existing user changes. "
+                    "When presenting code in your final answer, always use fenced Markdown code blocks with the correct language. "
+                    "When the user asks for a working project or file, create the actual files in the workspace instead of only printing code. "
+                    "Briefly list every created or modified file in your final answer.\n\n"
                     f"USER REQUEST:\n{prompt}"
                 ),
                 data.telegram_user_id,
@@ -1131,6 +1138,13 @@ async def execute_codex_request(data: RunRequest):
                 "ok": True,
                 "reply": reply,
                 "changed_files": "\n".join(request_files),
+                "files": [
+                    {"path": name, "size": len(after_request[name][1]), "content_type": mimetypes.guess_type(name)[0] or "application/octet-stream"}
+                    for name in request_files
+                    if after_request.get(name) is not None
+                    and after_request[name][1] is not None
+                    and bytes([0]) not in after_request[name][1]
+                ],
                 "diff_stat": request_diff_stat,
                 "diff": request_diff[:30000],
                 "workspace_status": status.strip()[:12000],
@@ -1246,6 +1260,147 @@ async def get_agent_job(
         "result": result,
         "error": row["error"],
     }
+
+EXPORT_MAX_FILES = 100
+EXPORT_MAX_FILE_BYTES = 10 * 1024 * 1024
+EXPORT_MAX_TOTAL_BYTES = 25 * 1024 * 1024
+EXPORT_SKIP_DIRS = {".git", "node_modules", ".venv", "venv", "__pycache__", ".pytest_cache", ".mypy_cache"}
+EXPORT_SKIP_SUFFIXES = {".pem", ".key", ".p12", ".pfx"}
+
+
+def exportable_name(name: str) -> bool:
+    lowered = name.lower()
+    if lowered == ".env" or (lowered.startswith(".env.") and lowered != ".env.example"):
+        return False
+    if lowered in {"credentials.json", "secrets.json", "id_rsa", "id_ed25519"}:
+        return False
+    if lowered.endswith(tuple(EXPORT_SKIP_SUFFIXES)):
+        return False
+    if "secret" in lowered or "credential" in lowered:
+        return False
+    return True
+
+
+def list_workspace_export_files(root: Path) -> list[dict]:
+    files = []
+    total = 0
+    for current, dirs, names in os.walk(root, followlinks=False):
+        dirs[:] = [
+            name for name in dirs
+            if name not in EXPORT_SKIP_DIRS
+            and not (Path(current) / name).is_symlink()
+        ]
+        for name in sorted(names):
+            if name == ".git" or not exportable_name(name):
+                continue
+            target = Path(current) / name
+            try:
+                if target.is_symlink() or not target.is_file():
+                    continue
+                size = target.stat(follow_symlinks=False).st_size
+            except OSError:
+                continue
+            if size > EXPORT_MAX_FILE_BYTES or total + size > EXPORT_MAX_TOTAL_BYTES:
+                continue
+            relative = target.relative_to(root).as_posix()
+            files.append({
+                "path": relative,
+                "size": size,
+                "content_type": mimetypes.guess_type(name)[0] or "application/octet-stream",
+            })
+            total += size
+            if len(files) >= EXPORT_MAX_FILES:
+                return files
+    return files
+
+
+def resolve_export_file(root: Path, relative_path: str) -> Path:
+    if not relative_path or len(relative_path) > 500:
+        raise HTTPException(status_code=400, detail="Некорректный путь к файлу.")
+    candidate = Path(relative_path)
+    if candidate.is_absolute() or any(part in {"", ".", ".."} for part in candidate.parts):
+        raise HTTPException(status_code=400, detail="Некорректный путь к файлу.")
+    current = root
+    for part in candidate.parts:
+        current = current / part
+        if current.is_symlink():
+            raise HTTPException(status_code=404, detail="Файл не найден.")
+    try:
+        resolved = current.resolve(strict=True)
+        resolved.relative_to(root.resolve(strict=True))
+    except (OSError, ValueError):
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    if not resolved.is_file() or not exportable_name(resolved.name):
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    if resolved.stat().st_size > EXPORT_MAX_FILE_BYTES:
+        raise HTTPException(status_code=413, detail="Файл превышает лимит скачивания 10 МБ.")
+    return resolved
+
+
+@app.get("/workspace/files")
+async def list_agent_workspace_files(
+    telegram_user_id: int,
+    x_nexus_worker_token: str | None = Header(default=None),
+):
+    require_internal_token(x_nexus_worker_token)
+    root = workspace_path(telegram_user_id)
+    if not root.is_dir():
+        return {"files": []}
+    lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
+    async with lock:
+        return {"files": list_workspace_export_files(root)}
+
+
+@app.get("/workspace/file")
+async def download_agent_workspace_file(
+    telegram_user_id: int,
+    path: str,
+    x_nexus_worker_token: str | None = Header(default=None),
+):
+    require_internal_token(x_nexus_worker_token)
+    root = workspace_path(telegram_user_id)
+    if not root.is_dir():
+        raise HTTPException(status_code=404, detail="Файл не найден.")
+    lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
+    async with lock:
+        target = resolve_export_file(root, path)
+        content = target.read_bytes()
+    filename = quote(target.name)
+    return Response(
+        content=content,
+        media_type=mimetypes.guess_type(target.name)[0] or "application/octet-stream",
+        headers={"Content-Disposition": f"attachment; filename*=UTF-8''{filename}"},
+    )
+
+
+@app.get("/workspace/archive")
+async def download_agent_workspace_archive(
+    telegram_user_id: int,
+    x_nexus_worker_token: str | None = Header(default=None),
+):
+    require_internal_token(x_nexus_worker_token)
+    root = workspace_path(telegram_user_id)
+    if not root.is_dir():
+        raise HTTPException(status_code=404, detail="Рабочее пространство пока пустое.")
+    lock = locks.setdefault(str(telegram_user_id), asyncio.Lock())
+    async with lock:
+        files = list_workspace_export_files(root)
+        if not files:
+            raise HTTPException(status_code=404, detail="В рабочем пространстве пока нет файлов для архива.")
+        buffer = io.BytesIO()
+        with zipfile.ZipFile(buffer, "w", compression=zipfile.ZIP_DEFLATED) as archive:
+            for item in files:
+                target = resolve_export_file(root, item["path"])
+                archive.write(target, arcname=item["path"])
+        archive_bytes = buffer.getvalue()
+    if len(archive_bytes) > EXPORT_MAX_TOTAL_BYTES:
+        raise HTTPException(status_code=413, detail="ZIP-архив превышает лимит 25 МБ.")
+    return Response(
+        content=archive_bytes,
+        media_type="application/zip",
+        headers={"Content-Disposition": 'attachment; filename="codex-project.zip"'},
+    )
+
 
 
 
