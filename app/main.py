@@ -580,8 +580,6 @@ async def assistant_identity(data: ChatRequest, user: dict = Depends(current_use
         raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
     if data.provider == "nvidia" and data.model not in {"nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
         raise HTTPException(status_code=400, detail="Выбери доступную модель NVIDIA.")
-    if data.provider == "nvidia" and data.model not in {"nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}:
-        raise HTTPException(status_code=400, detail="Выбери доступную модель NVIDIA.")
     try:
         from .agent import identify_nexus_model
         result = await asyncio.to_thread(identify_nexus_model, data.provider, data.model)

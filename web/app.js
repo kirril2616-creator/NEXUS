@@ -225,7 +225,7 @@ async function openChat(chatId){
     history=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
     if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="nvidia")nvidiaHistory=history;else vaayaHistory=history;
     if(activeProvider==="vaaya"&&data.chat.model&&data.chat.model!==selectedVaayaModel){selectedVaayaModel=data.chat.model;localStorage.setItem("nexus_vaaya_model",selectedVaayaModel);document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel))}
-    if(activeProvider==="nvidia"&&data.chat.model&&data.chat.model!==selectedNvidiaModel){selectedNvidiaModel=data.chat.model;localStorage.setItem("nexus_nvidia_model",selectedNvidiaModel);document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.classList.toggle("active",el.dataset.nvidiaModel===selectedNvidiaModel))}
+    if(activeProvider==="nvidia"&&data.chat.model&&data.chat.model!==selectedNvidiaModel){selectedNvidiaModel=data.chat.model;localStorage.setItem("nexus_nvidia_model",selectedNvidiaModel);document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.classList.toggle("active",el.dataset.nvidiaModel===selectedNvidiaModel));$("modelLabel").textContent="NVIDIA · "+(selectedNvidiaModel.includes("lightning")?"Nemotron Lightning 30B":"Nemotron Super 120B")}
     updateActiveChatHeader(data.chat);drawHistory();renderChatList();closeChatHistory();
   }catch(error){toast("Не удалось открыть чат: "+error.message)}
 }
@@ -390,7 +390,7 @@ function switchProvider(provider){
   if(activeProvider===provider&&provider!=="vaaya"&&provider!=="nvidia")return;
   chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
   activeProvider=provider;activeChatId=chatIdsByProvider[provider];history=[];
-  if(provider==="gemini")geminiHistory=history;else if(provider==="mistral")mistralHistory=history;else if(provider==="groq")groqHistory=history;else vaayaHistory=history;
+  if(provider==="gemini")geminiHistory=history;else if(provider==="mistral")mistralHistory=history;else if(provider==="groq")groqHistory=history;else if(provider==="nvidia")nvidiaHistory=history;else vaayaHistory=history;
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
   const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
   const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash"),nvidia:"NVIDIA · "+(selectedNvidiaModel.includes("lightning")?"Nemotron Lightning 30B":"Nemotron Super 120B")};
@@ -444,6 +444,7 @@ function openModelPicker(){
 }
 function closeModelPicker(){
   if($("vaayaModelChoices"))$("vaayaModelChoices").hidden=true;
+  if($("nvidiaModelChoices"))$("nvidiaModelChoices").hidden=true;
   $("modelPickerMenu")?.querySelectorAll("[data-provider]").forEach(item=>item.hidden=false);
   $("modelPickerMenu")?.classList.remove("open");
   if($("modelPickerMenu"))$("modelPickerMenu").hidden=true;
