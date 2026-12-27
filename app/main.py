@@ -277,11 +277,17 @@ class SpeechRequest(BaseModel):
 class ChatRequest(BaseModel):
     provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
     model: str | None = Field(default=None, max_length=120)
+    chat_id: int | None = Field(default=None, gt=0)
     message: str = Field(default="", max_length=8000)
     images: list[ImageAttachment] = Field(default_factory=list, max_length=3)
     local_now: str = Field(default="", max_length=40)
     edit_message_id: int | None = Field(default=None, gt=0)
     web_search: bool = False
+
+class ChatCreateRequest(BaseModel):
+    provider: str = Field(default="gemini", pattern=r"^(gemini|mistral|groq|vaaya)$")
+    model: str | None = Field(default=None, max_length=120)
+
 
 class CalendarEventCreate(BaseModel):
     title: str = Field(min_length=1, max_length=180)
@@ -536,23 +542,35 @@ async def text_to_speech(data: SpeechRequest, user: dict = Depends(current_user)
         )
 
 
-@app.get("/api/assistant/history")
-async def assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
+@app.get("/api/assistant/chats")
+async def assistant_chats(provider: str = "gemini", user: dict = Depends(current_user)):
     if provider not in {"gemini", "mistral", "groq", "vaaya"}:
         raise HTTPException(status_code=400, detail="Unsupported AI provider")
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    messages = await database.get_history(user["id"], limit=100, provider=provider)
-    return {"messages": messages}
+    return {"chats": await database.list_chats(user["id"], provider)}
 
-@app.delete("/api/assistant/history")
-async def clear_assistant_history(provider: str = "gemini", user: dict = Depends(current_user)):
-    if provider not in {"gemini", "mistral", "groq", "vaaya"}:
-        raise HTTPException(status_code=400, detail="Unsupported AI provider")
+
+@app.post("/api/assistant/chats")
+async def assistant_create_chat(data: ChatCreateRequest, user: dict = Depends(current_user)):
     if not database.ready():
         raise HTTPException(status_code=503, detail="Chat database is not connected")
-    await database.clear_history(user["id"], provider=provider)
-    return {"ok": True}
+    if data.provider == "vaaya" and data.model not in {None, "openai/gpt-oss-20b:free", "openai/gpt-oss-120b:free", "google/gemma-4-26b-a4b-it:free", "deepseek/deepseek-v4.1-flash:free"}:
+        raise HTTPException(status_code=400, detail="Выбери доступную модель Vaaya.")
+    chat = await database.create_chat(user["id"], data.provider, data.model)
+    return {"chat": chat}
+
+
+@app.get("/api/assistant/chats/{chat_id}/messages")
+async def assistant_chat_messages(chat_id: int, user: dict = Depends(current_user)):
+    if not database.ready():
+        raise HTTPException(status_code=503, detail="Chat database is not connected")
+    chat = await database.get_chat(user["id"], chat_id)
+    if not chat:
+        raise HTTPException(status_code=404, detail="Чат не найден")
+    messages = await database.get_chat_history(user["id"], chat_id, limit=100)
+    return {"chat": chat, "messages": messages}
+
 
 @app.post("/api/assistant/identity")
 async def assistant_identity(data: ChatRequest, user: dict = Depends(current_user)):
@@ -604,13 +622,21 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
         raise HTTPException(status_code=400, detail="Отправка изображений через Vaaya пока не поддерживается. Для фото выбери Gemini.")
     if data.provider == "groq" and images:
         raise HTTPException(status_code=400, detail="Groq пока поддерживает только текстовые сообщения. Для фото выбери Gemini.")
+    chat = await database.get_chat(user["id"], data.chat_id) if data.chat_id is not None else None
+    if data.chat_id is not None and not chat:
+        raise HTTPException(status_code=404, detail="Чат не найден")
+    if chat and chat["provider"] != data.provider:
+        raise HTTPException(status_code=400, detail="Провайдер не соответствует выбранному чату")
+    if chat is None:
+        chat = await database.create_chat(user["id"], data.provider, data.model)
+    chat_id = chat["id"]
     if data.edit_message_id is not None:
-        full_history = await database.get_history(user["id"], limit=100, provider=data.provider)
+        full_history = await database.get_chat_history(user["id"], chat_id, limit=100)
         if not any(item["id"] == data.edit_message_id and item["role"] == "user" for item in full_history):
-            raise HTTPException(status_code=404, detail="Исходное сообщение не найдено")
-        previous = await database.get_history_before(user["id"], data.edit_message_id, limit=12, provider=data.provider)
+            raise HTTPException(status_code=404, detail="Исходное сообщение не найдено в этом чате")
+        previous = await database.get_chat_history_before(user["id"], chat_id, data.edit_message_id, limit=12)
     else:
-        previous = await database.get_history(user["id"], limit=12, provider=data.provider)
+        previous = await database.get_chat_history(user["id"], chat_id, limit=12)
     conversation_history = previous[-12:] + [{"role": "user", "text": stored_message[:6000]}]
     conversation = "\n".join(
         f"{'Пользователь' if item['role'] == 'user' else 'NEXUS'}: {item['text']}"
@@ -685,16 +711,16 @@ async def assistant_chat(data: ChatRequest, user: dict = Depends(current_user)):
                 search_query=data.message,
             )
         if data.edit_message_id is not None:
-            new_message_id = await database.replace_exchange(user["id"], data.edit_message_id, stored_message[:8000], answer, provider=data.provider)
+            new_message_id = await database.replace_exchange(user["id"], chat_id, data.edit_message_id, stored_message[:8000], answer)
         else:
-            new_message_id = await database.save_exchange(user["id"], stored_message[:8000], answer, provider=data.provider)
+            new_message_id = await database.save_exchange(user["id"], chat_id, stored_message[:8000], answer)
     except Exception as exc:
         logger.exception("Mini App Gemini request or database save failed")
         raise HTTPException(
             status_code=502,
             detail=f"AI provider or database error ({type(exc).__name__}): {str(exc)[:500]}",
         ) from exc
-    return {"reply": answer, "provider": data.provider, "user_message_id": new_message_id}
+    return {"reply": answer, "provider": data.provider, "chat_id": chat_id, "user_message_id": new_message_id}
 
 
 def parse_local_datetime(value: str | None):

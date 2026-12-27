@@ -10,6 +10,9 @@ const $=id=>document.getElementById(id);
 const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus_"+key))??fallback}catch{return fallback}};
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
+let activeChatId=null;
+const chatIdsByProvider=(()=>{try{return {...{gemini:null,mistral:null,groq:null,vaaya:null},...JSON.parse(localStorage.getItem("nexus_active_chats")||"{}")}}catch{return {gemini:null,mistral:null,groq:null,vaaya:null}}})();
+let chatList=[];
 let speechCurrentText="";
 let speechCurrentButton=null;
 let speechAudio=null,speechAbortController=null,speechObjectUrl=null,speechMediaSource=null;
@@ -180,22 +183,72 @@ $("noteForm").onsubmit=event=>{
   notes.unshift({title:title||"Без названия",body});$("noteTitle").value="";$("noteBody").value="";
   save();renderNotes();toast("Заметка сохранена");
 };
-async function loadHistory(provider=activeProvider){
-  if(!initData||provider==="codex")return;
-  try{
-    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(provider),{
-      headers:{"X-Telegram-Init-Data":initData}
-    });
-    const raw=await response.text();let data;
-    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
-    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    const loaded=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
-    if(provider==="gemini")geminiHistory=loaded; else if(provider==="mistral")mistralHistory=loaded; else if(provider==="groq")groqHistory=loaded; else if(provider==="vaaya")vaayaHistory=loaded;
-    if(activeProvider===provider){history=loaded;drawHistory()}
-  }catch(error){
-    toast("Не удалось загрузить историю: "+error.message);
-  }
+function updateActiveChatHeader(chat){
+  $("activeChatTitle").textContent=chat?.title||"Новый чат";
+  $("activeChatMeta").textContent=chat?.message_count?chat.message_count+" сообщений · сохранено":"Новый диалог · сохранение включено";
 }
+function renderChatList(){
+  const list=$("chatHistoryList");list.replaceChildren();
+  if(!chatList.length){const empty=document.createElement("div");empty.className="chat-history-empty";empty.textContent="Пока нет сохранённых чатов.";list.append(empty);return}
+  chatList.forEach(chat=>{
+    const button=document.createElement("button");button.type="button";button.className="chat-history-item"+(Number(chat.id)===Number(activeChatId)?" active":"");
+    const title=document.createElement("b");title.textContent=chat.title||"Новый чат";
+    const preview=document.createElement("span");preview.textContent=chat.preview||"Пустой диалог";
+    const meta=document.createElement("small");meta.textContent=(chat.message_count||0)+" сообщ. · "+new Date(chat.updated_at).toLocaleString("ru-RU",{day:"2-digit",month:"short",hour:"2-digit",minute:"2-digit"});
+    button.append(title,preview,meta);button.onclick=()=>openChat(chat.id);list.append(button);
+  });
+}
+async function loadChatList(provider=activeProvider,openLatest=false){
+  if(!initData)return;
+  try{
+    const response=await fetch("/api/assistant/chats?provider="+encodeURIComponent(provider),{headers:{"X-Telegram-Init-Data":initData},cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    if(activeProvider!==provider)return;
+    chatList=data.chats||[];renderChatList();
+    const remembered=chatIdsByProvider[provider];
+    const target=chatList.find(chat=>Number(chat.id)===Number(remembered))||chatList[0];
+    if(openLatest||!activeChatId||!chatList.some(chat=>Number(chat.id)===Number(activeChatId))){
+      if(target)await openChat(target.id);else await createNewChat(false);
+    }
+  }catch(error){toast("Не удалось загрузить историю чатов: "+error.message)}
+}
+async function openChat(chatId){
+  if(!initData)return;
+  stopMessageSpeech();
+  try{
+    const response=await fetch("/api/assistant/chats/"+encodeURIComponent(chatId)+"/messages",{headers:{"X-Telegram-Init-Data":initData},cache:"no-store"});
+    const data=await response.json();if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    if(data.chat.provider!==activeProvider)return;
+    activeChatId=Number(data.chat.id);chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
+    history=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
+    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else vaayaHistory=history;
+    if(activeProvider==="vaaya"&&data.chat.model&&data.chat.model!==selectedVaayaModel){selectedVaayaModel=data.chat.model;localStorage.setItem("nexus_vaaya_model",selectedVaayaModel);document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel))}
+    updateActiveChatHeader(data.chat);drawHistory();renderChatList();closeChatHistory();
+  }catch(error){toast("Не удалось открыть чат: "+error.message)}
+}
+async function createNewChat(focus=true){
+  if(!initData){toast("Открой NEXUS через Telegram");return}
+  const button=$("newChatButton");if(button)button.disabled=true;
+  try{
+    const response=await fetch("/api/assistant/chats",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({provider:activeProvider,model:activeProvider==="vaaya"?selectedVaayaModel:null})});
+    const data=await response.json();if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
+    const chat=data.chat;activeChatId=Number(chat.id);chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));history=[];
+    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else vaayaHistory=history;
+    updateActiveChatHeader(chat);drawHistory();await loadChatList(activeProvider,false);
+    if(focus)requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
+  }catch(error){toast("Не удалось создать чат: "+error.message)}
+  finally{if(button)button.disabled=false}
+}
+function closeChatHistory(){$("chatHistoryPanel").hidden=true;$("chatHistoryButton").setAttribute("aria-expanded","false")}
+function toggleChatHistory(force){
+  const panel=$("chatHistoryPanel"),open=typeof force==="boolean"?force:panel.hidden;
+  panel.hidden=!open;$("chatHistoryButton").setAttribute("aria-expanded",String(open));
+  if(open)loadChatList(activeProvider,false);
+}
+$("newChatButton").addEventListener("click",()=>createNewChat());
+$("chatHistoryButton").addEventListener("click",()=>toggleChatHistory());
+$("closeChatHistory").addEventListener("click",closeChatHistory);
+document.addEventListener("keydown",event=>{if(event.key==="Escape")closeChatHistory()});
 async function stopMessageSpeech(){
   if(speechAbortController){speechAbortController.abort();speechAbortController=null}
   if(speechAudio){speechAudio.pause();speechAudio.removeAttribute("src");speechAudio.load();speechAudio=null}
@@ -332,13 +385,9 @@ function switchProvider(provider){
   stopMessageSpeech();
   if(!["gemini","mistral","groq","vaaya"].includes(provider))return;
   if(activeProvider===provider&&provider!=="vaaya")return;
-  if(activeProvider==="gemini")geminiHistory=history;
-  else if(activeProvider==="mistral")mistralHistory=history;
-  else if(activeProvider==="groq")groqHistory=history;
-  else if(activeProvider==="vaaya")vaayaHistory=history;
-  activeProvider=provider;
-  history=provider==="gemini"?geminiHistory:provider==="mistral"?mistralHistory:provider==="groq"?groqHistory:vaayaHistory;
-  if(!history.length)loadHistory(provider);
+  chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
+  activeProvider=provider;activeChatId=chatIdsByProvider[provider];history=[];
+  if(provider==="gemini")geminiHistory=history;else if(provider==="mistral")mistralHistory=history;else if(provider==="groq")groqHistory=history;else vaayaHistory=history;
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
   const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
   const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash")};
@@ -353,7 +402,7 @@ function switchProvider(provider){
   $("webSearchButton").disabled=false;
   $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
-  drawHistory();
+  updateActiveChatHeader(null);drawHistory();loadChatList(provider,true);
 }
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{
   if(el.dataset.provider==="vaaya"){
@@ -448,13 +497,16 @@ async function sendMessage(value,images=[],editMeta=null){
     const response=await fetch("/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({provider,model:provider==="vaaya"?selectedVaayaModel:undefined,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify({provider,model:provider==="vaaya"?selectedVaayaModel:undefined,chat_id:activeChatId,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
     if(!response.ok)throw Error(data.detail||"Ошибка HTTP "+response.status);
     pending.text=data.reply||"Пустой ответ от AI.";
+    if(data.chat_id){activeChatId=Number(data.chat_id);chatIdsByProvider[provider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider))}
     if(data.user_message_id)history[history.length-2].id=data.user_message_id;
+    updateActiveChatHeader({title:history.find(item=>item.from==="user")?.text?.slice(0,58)||"Новый чат",message_count:history.length});
+    loadChatList(provider,false);
   }catch(error){
     if(editMeta){history=editMeta.snapshot;pending.text="Не удалось пересоздать ответ: "+error.message;history.push(pending)}
     else pending.text="Ошибка: "+error.message;
@@ -473,24 +525,9 @@ $("chatForm").onsubmit=event=>{
   event.preventDefault();const input=$("chatInput"),value=input.value.trim(),images=selectedImages.slice();if(!value&&!images.length)return;
   input.value="";selectedImages=[];renderImagePreview();input.blur();sendMessage(value,images);
 };
-$("clearChat").onclick=async()=>{
-  if(!initData){toast("Открой NEXUS через Telegram");return}
-  const button=$("clearChat");button.disabled=true;
-  try{
-    const response=await fetch("/api/assistant/history?provider="+encodeURIComponent(activeProvider),{
-      method:"DELETE",
-      headers:{"X-Telegram-Init-Data":initData}
-    });
-    const raw=await response.text();let data;
-    try{data=JSON.parse(raw)}catch{throw Error("Некорректный ответ сервера")}
-    if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
-    history.splice(0,history.length);if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;drawHistory();toast("История очищена");
-  }catch(error){toast("Не удалось очистить историю: "+error.message)}
-  finally{button.disabled=false}
-};
 document.querySelectorAll("#view-assistant .suggestion").forEach(el=>el.onclick=()=>sendMessage(el.textContent));
 const user=tg?.initDataUnsafe?.user;if(user&&$("helloName"))$("helloName").textContent=user.first_name||"пользователь";
-renderStats();renderTasks();renderNotes();loadHistory();
+renderStats();renderTasks();renderNotes();loadChatList(activeProvider,true);
 
 let generatedImageUrl=null;
 let imageQuotaTimer=null,imageQuotaResetAt=null;

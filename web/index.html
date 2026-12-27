@@ -49,13 +49,18 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
       <section class="view chat-view active" id="view-assistant">
         <div class="chat-header">
           <button id="chatBack" class="back-button" type="button" aria-label="Инструменты" aria-controls="toolsDrawer" aria-expanded="false">☰</button>
-          <div class="chat-title"><span class="chat-title-kicker">NEXUS / WORKSPACE</span><b>AI Ассистент</b></div>
+          <div class="chat-title"><span class="chat-title-kicker">NEXUS / WORKSPACE</span><b id="activeChatTitle">Новый чат</b><small id="activeChatMeta">Сохранение включено</small></div>
           <div class="chat-header-actions">
             <button id="modelPickerButton" class="model-picker-button" type="button" aria-haspopup="dialog" aria-expanded="false"><span class="model-picker-dot"></span><span id="modelLabel">Gemini Flash</span><span class="model-picker-chevron">⌄</span></button>
+            <button id="newChatButton" class="chat-tool-button new-chat-button" type="button" aria-label="Новый чат" title="Новый чат">＋ <span>Новый чат</span></button>
+            <button id="chatHistoryButton" class="chat-tool-button" type="button" aria-label="История чатов" aria-expanded="false" title="История чатов">☷</button>
             <button id="voiceLaunch" class="voice-launch-button" type="button" aria-label="Голосовой режим" title="Голосовой режим">♫</button>
-            <button id="clearChat" class="clear-button" aria-label="Очистить чат">↻</button>
           </div>
         </div>
+        <aside id="chatHistoryPanel" class="chat-history-panel" aria-label="История чатов" hidden>
+          <div class="chat-history-heading"><div><span>АРХИВ ДИАЛОГОВ</span><b>История чатов</b></div><button id="closeChatHistory" type="button" aria-label="Закрыть историю">×</button></div>
+          <div id="chatHistoryList" class="chat-history-list"><div class="chat-history-empty">Загружаем чаты…</div></div>
+        </aside>
         <div id="modelPickerBackdrop" class="model-picker-backdrop" hidden></div>
         <div id="modelPickerMenu" class="model-picker-menu" role="dialog" aria-label="Выбор модели" hidden>
           <div class="model-picker-heading"><span>ВЫБОР МОДЕЛИ</span><button id="modelPickerClose" type="button" aria-label="Закрыть">×</button></div>
