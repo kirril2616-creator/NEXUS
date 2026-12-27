@@ -5,12 +5,16 @@ import tempfile
 import unittest
 from pathlib import Path
 
+from fastapi import HTTPException
+
 from codex_worker.worker import (
     build_request_diff,
     ensure_private_directory,
     write_private_config,
     run_command,
     describe_xingchi_error,
+    list_workspace_export_files,
+    resolve_export_file,
 )
 
 
@@ -185,6 +189,59 @@ class WorkspaceDiffTests(unittest.TestCase):
         self.assertEqual(files, ["script.sh"])
         self.assertIn("File mode changed", diff)
         self.assertIn("1 file changed", stat)
+
+
+class WorkspaceExportTests(unittest.TestCase):
+    def test_file_listing_excludes_secrets_and_git_metadata(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            (root / "index.html").write_text("<h1>Game</h1>", encoding="utf-8")
+            (root / ".env").write_text("TOKEN=private", encoding="utf-8")
+            (root / ".env.example").write_text("TOKEN=replace-me", encoding="utf-8")
+            (root / "credentials.json").write_text("{}", encoding="utf-8")
+            (root / ".git").mkdir()
+            (root / ".git" / "config").write_text("private", encoding="utf-8")
+
+            files = list_workspace_export_files(root)
+            names = {item["path"] for item in files}
+
+            self.assertIn("index.html", names)
+            self.assertIn(".env.example", names)
+            self.assertNotIn(".env", names)
+            self.assertNotIn("credentials.json", names)
+            self.assertFalse(any(name.startswith(".git/") for name in names))
+
+    def test_file_resolver_rejects_parent_traversal(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "workspace"
+            root.mkdir()
+            outside = Path(temporary) / "outside.txt"
+            outside.write_text("private", encoding="utf-8")
+
+            with self.assertRaises(HTTPException):
+                resolve_export_file(root, "../outside.txt")
+
+    def test_file_resolver_rejects_symlinks(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "workspace"
+            root.mkdir()
+            outside = Path(temporary) / "outside.txt"
+            outside.write_text("private", encoding="utf-8")
+            (root / "link.txt").symlink_to(outside)
+
+            with self.assertRaises(HTTPException):
+                resolve_export_file(root, "link.txt")
+
+    def test_file_resolver_returns_only_regular_workspace_files(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary)
+            expected = root / "index.html"
+            expected.write_text("<h1>Game</h1>", encoding="utf-8")
+
+            resolved = resolve_export_file(root, "index.html")
+
+            self.assertEqual(resolved, expected)
+            self.assertEqual(resolved.read_text(encoding="utf-8"), "<h1>Game</h1>")
 
 
 if __name__ == "__main__":
