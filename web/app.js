@@ -953,6 +953,75 @@ $("calendarDelete").onclick=async()=>{
   catch(error){toast("Не удалось удалить: "+error.message)}
 };
 
+function appendCodexFormattedText(container,text){
+  const source=String(text||"");
+  const fence=/\x60\x60\x60([a-zA-Z0-9_+#.-]*)[ \t]*\n([\s\S]*?)\x60\x60\x60/g;
+  let cursor=0,match;
+  const appendPlain=value=>{if(value)container.append(document.createTextNode(value))};
+  while((match=fence.exec(source))){
+    appendPlain(source.slice(cursor,match.index));
+    const language=(match[1]||"text").toLowerCase();
+    const codeText=match[2].replace(/\n$/,"");
+    const panel=document.createElement("section");panel.className="codex-code-panel";
+    const header=document.createElement("div");header.className="codex-code-header";
+    const label=document.createElement("span");label.className="codex-code-language";label.textContent=language;
+    const copy=document.createElement("button");copy.type="button";copy.className="codex-code-copy";copy.textContent="⧉ Копировать";
+    copy.onclick=async()=>{
+      try{
+        if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(codeText);
+        else throw new Error("Clipboard API unavailable");
+        copy.textContent="✓ Скопировано";
+      }catch{
+        const area=document.createElement("textarea");area.value=codeText;area.setAttribute("readonly","");
+        area.style.position="fixed";area.style.left="-9999px";document.body.append(area);area.select();
+        let copied=false;try{copied=document.execCommand("copy")}catch{}
+        area.remove();copy.textContent=copied?"✓ Скопировано":"Ошибка копирования";
+      }
+      setTimeout(()=>copy.textContent="⧉ Копировать",1600);
+    };
+    header.append(label,copy);
+    const pre=document.createElement("pre");pre.className="codex-code-pre";
+    const code=document.createElement("code");code.className="codex-code";
+    const tokenPattern=/(<!--[\s\S]*?-->|\/\*[\s\S]*?\*\/|\/\/[^\n]*|#[^\n]*|"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\x60(?:\\.|[^\x60\\])*\x60|<\/?[A-Za-z][^>]*>|\b(?:const|let|var|function|return|if|else|for|while|class|new|async|await|import|from|export|default|try|catch|finally|throw|def|pass|True|False|None|print|public|private|static|void|int|string|bool|SELECT|FROM|WHERE|INSERT|UPDATE|DELETE|CREATE|TABLE)\b|\b\d+(?:\.\d+)?\b)/gi;
+    let tokenCursor=0,token;
+    while((token=tokenPattern.exec(codeText))){
+      if(token.index>tokenCursor)code.append(document.createTextNode(codeText.slice(tokenCursor,token.index)));
+      const span=document.createElement("span"),value=token[0];
+      if(value.startsWith("//")||value.startsWith("#")||value.startsWith("/*")||value.startsWith("<!--"))span.className="tok-comment";
+      else if(value.startsWith('"')||value.startsWith("'")||value.charCodeAt(0)===96)span.className="tok-string";
+      else if(value.startsWith("<"))span.className="tok-tag";
+      else if(/^\d/.test(value))span.className="tok-number";
+      else span.className="tok-keyword";
+      span.textContent=value;code.append(span);tokenCursor=tokenPattern.lastIndex;
+    }
+    if(tokenCursor<codeText.length)code.append(document.createTextNode(codeText.slice(tokenCursor)));
+    pre.append(code);panel.append(header,pre);container.append(panel);
+    cursor=fence.lastIndex;
+  }
+  appendPlain(source.slice(cursor));
+}
+function codexFormatBytes(bytes){
+  const value=Number(bytes)||0;
+  if(value<1024)return value+" Б";
+  if(value<1024*1024)return (value/1024).toFixed(1)+" КБ";
+  return (value/1024/1024).toFixed(1)+" МБ";
+}
+async function codexDownload(url,filename){
+  if(!initData){toast("Открой NEXUS через Telegram.");return}
+  try{
+    const response=await fetch(url,{headers:{"X-Telegram-Init-Data":initData},cache:"no-store"});
+    if(!response.ok){
+      let detail="Не удалось скачать файл.";
+      try{const data=await response.json();detail=typeof data.detail==="string"?data.detail:detail}catch{}
+      throw Error(detail);
+    }
+    const blob=await response.blob(),objectUrl=URL.createObjectURL(blob);
+    const link=document.createElement("a");link.href=objectUrl;link.download=filename;
+    document.body.append(link);link.click();link.remove();
+    setTimeout(()=>URL.revokeObjectURL(objectUrl),30000);
+    toast("Файл подготовлен: "+filename);
+  }catch(error){toast("Ошибка скачивания: "+error.message)}
+}
 function drawCodexWorkspace(){
   const box=$("codexMessages");if(!box)return;
   box.replaceChildren();
@@ -965,11 +1034,31 @@ function drawCodexWorkspace(){
     const row=document.createElement("div");row.className="message-row"+(item.from==="user"?" user-row":"");
     if(item.from!=="user"){const avatar=document.createElement("div");avatar.className="message-avatar codex-avatar";avatar.textContent="⌘";row.append(avatar)}
     const wrap=document.createElement("div");wrap.className="message-wrap";
-    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");bubble.textContent=item.text;
+    const bubble=document.createElement("div");bubble.className="message "+(item.from==="user"?"user-message":"bot-message");
+    if(item.from==="user")bubble.textContent=item.text;
+    else appendCodexFormattedText(bubble,item.text);
     wrap.append(bubble);
+    if(item.from!=="user"&&!item.pending&&Array.isArray(item.files)&&item.files.length){
+      const files=document.createElement("section");files.className="codex-file-panel";
+      const heading=document.createElement("div");heading.className="codex-file-heading";heading.textContent="СОЗДАННЫЕ ФАЙЛЫ";
+      files.append(heading);
+      item.files.forEach(file=>{
+        const line=document.createElement("div");line.className="codex-file-row";
+        const name=document.createElement("span");name.className="codex-file-name";name.textContent=file.path;
+        const size=document.createElement("small");size.textContent=codexFormatBytes(file.size);
+        const download=document.createElement("button");download.type="button";download.className="codex-file-download";download.textContent="↓";
+        download.title="Скачать "+file.path;download.setAttribute("aria-label","Скачать "+file.path);
+        download.onclick=()=>codexDownload("/api/codex/file?path="+encodeURIComponent(file.path),file.path.split("/").pop()||"codex-file");
+        line.append(name,size,download);files.append(line);
+      });
+      const archive=document.createElement("button");archive.type="button";archive.className="codex-archive-download";
+      archive.textContent="↓  Скачать весь проект · ZIP";
+      archive.onclick=()=>codexDownload("/api/codex/archive","codex-project.zip");
+      files.append(archive);wrap.append(files);
+    }
     if(item.from!=="user"&&!item.pending&&item.text){
       const actions=document.createElement("div");actions.className="codex-copy-actions";
-      const copy=document.createElement("button");copy.type="button";copy.className="codex-copy-button";copy.textContent="⧉  Копировать текст";
+      const copy=document.createElement("button");copy.type="button";copy.className="codex-copy-button";copy.textContent="⧉  Копировать ответ";
       copy.onclick=async()=>{
         try{
           if(navigator.clipboard&&window.isSecureContext)await navigator.clipboard.writeText(item.text);
@@ -981,7 +1070,7 @@ function drawCodexWorkspace(){
           let copied=false;try{copied=document.execCommand("copy")}catch{}
           area.remove();copy.textContent=copied?"✓  Скопировано":"Не удалось скопировать";
         }
-        setTimeout(()=>copy.textContent="⧉  Копировать текст",1800);
+        setTimeout(()=>copy.textContent="⧉  Копировать ответ",1800);
       };
       actions.append(copy);wrap.append(actions);
     }
@@ -1066,7 +1155,8 @@ async function sendCodexWorkspaceMessage(value){
         pending.text=data.reply||"Codex не вернул текстовый ответ.";
         if(data.changed_files)pending.text+="\n\nИзменённые файлы:\n"+data.changed_files;
         if(data.diff_stat)pending.text+="\n\n"+data.diff_stat;
-        if(data.diff)pending.text+="\n\nDIFF:\n"+data.diff.slice(0,12000);
+        if(data.diff)pending.text+="\n\nDIFF:\n\x60\x60\x60diff\n"+data.diff.slice(0,12000)+"\n\x60\x60\x60";
+        pending.files=Array.isArray(data.files)?data.files:[];
         delete pending.jobId;
         $("codexStatus").textContent="● XINGCHI · ONLINE";
         break;
