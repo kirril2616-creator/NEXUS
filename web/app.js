@@ -11,7 +11,7 @@ const read=(key,fallback=[])=>{try{return JSON.parse(localStorage.getItem("nexus
 let tasks=read("tasks"),notes=read("notes");
 let history=[];
 let activeChatId=null;
-const chatIdsByProvider=(()=>{try{return {...{gemini:null,mistral:null,groq:null,vaaya:null},...JSON.parse(localStorage.getItem("nexus_active_chats")||"{}")}}catch{return {gemini:null,mistral:null,groq:null,vaaya:null}}})();
+const chatIdsByProvider=(()=>{try{return {...{gemini:null,mistral:null,groq:null,vaaya:null,nvidia:null},...JSON.parse(localStorage.getItem("nexus_active_chats")||"{}")}}catch{return {gemini:null,mistral:null,groq:null,vaaya:null,nvidia:null}}})();
 let chatList=[];
 let speechCurrentText="";
 let speechCurrentButton=null;
@@ -20,6 +20,8 @@ let geminiHistory=[];
 let mistralHistory=[];
 let groqHistory=[];
 let vaayaHistory=[];
+let nvidiaHistory=[];
+let selectedNvidiaModel=localStorage.getItem("nexus_nvidia_model")||"nvidia/nemotron-3-super-120b-a12b";
 let selectedVaayaModel=localStorage.getItem("nexus_vaaya_model")||"deepseek/deepseek-v4.1-flash:free";
 const identityChecks=new Map();
 let codexHistory=read("codex_history");
@@ -221,8 +223,9 @@ async function openChat(chatId){
     if(data.chat.provider!==activeProvider)return;
     activeChatId=Number(data.chat.id);chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
     history=(data.messages||[]).map(item=>({id:item.id,text:item.text,from:item.role==="user"?"user":"bot"}));
-    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else vaayaHistory=history;
+    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="nvidia")nvidiaHistory=history;else vaayaHistory=history;
     if(activeProvider==="vaaya"&&data.chat.model&&data.chat.model!==selectedVaayaModel){selectedVaayaModel=data.chat.model;localStorage.setItem("nexus_vaaya_model",selectedVaayaModel);document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel))}
+    if(activeProvider==="nvidia"&&data.chat.model&&data.chat.model!==selectedNvidiaModel){selectedNvidiaModel=data.chat.model;localStorage.setItem("nexus_nvidia_model",selectedNvidiaModel);document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.classList.toggle("active",el.dataset.nvidiaModel===selectedNvidiaModel))}
     updateActiveChatHeader(data.chat);drawHistory();renderChatList();closeChatHistory();
   }catch(error){toast("Не удалось открыть чат: "+error.message)}
 }
@@ -230,10 +233,10 @@ async function createNewChat(focus=true){
   if(!initData){toast("Открой NEXUS через Telegram");return}
   const button=$("newChatButton");if(button)button.disabled=true;
   try{
-    const response=await fetch("/api/assistant/chats",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({provider:activeProvider,model:activeProvider==="vaaya"?selectedVaayaModel:null})});
+    const response=await fetch("/api/assistant/chats",{method:"POST",headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},body:JSON.stringify({provider:activeProvider,model:activeProvider==="vaaya"?selectedVaayaModel:activeProvider==="nvidia"?selectedNvidiaModel:null})});
     const data=await response.json();if(!response.ok)throw Error(data.detail||"HTTP "+response.status);
     const chat=data.chat;activeChatId=Number(chat.id);chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));history=[];
-    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else vaayaHistory=history;
+    if(activeProvider==="gemini")geminiHistory=history;else if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="nvidia")nvidiaHistory=history;else vaayaHistory=history;
     updateActiveChatHeader(chat);drawHistory();await loadChatList(activeProvider,false);
     if(focus)requestAnimationFrame(()=>$("chatInput").focus({preventScroll:true}));
   }catch(error){toast("Не удалось создать чат: "+error.message)}
@@ -383,32 +386,33 @@ function drawHistory(){
 function persistCodexHistory(){localStorage.setItem("nexus_codex_history",JSON.stringify(codexHistory.map(({imagePreviews,...item})=>item)))}
 function switchProvider(provider){
   stopMessageSpeech();
-  if(!["gemini","mistral","groq","vaaya"].includes(provider))return;
-  if(activeProvider===provider&&provider!=="vaaya")return;
+  if(!["gemini","mistral","groq","vaaya","nvidia"].includes(provider))return;
+  if(activeProvider===provider&&provider!=="vaaya"&&provider!=="nvidia")return;
   chatIdsByProvider[activeProvider]=activeChatId;localStorage.setItem("nexus_active_chats",JSON.stringify(chatIdsByProvider));
   activeProvider=provider;activeChatId=chatIdsByProvider[provider];history=[];
   if(provider==="gemini")geminiHistory=history;else if(provider==="mistral")mistralHistory=history;else if(provider==="groq")groqHistory=history;else vaayaHistory=history;
   document.querySelectorAll("[data-provider]").forEach(el=>el.classList.toggle("active",el.dataset.provider===provider));
   const vaayaNames={"deepseek/deepseek-v4.1-flash:free":"DeepSeek Flash","openai/gpt-oss-20b:free":"GPT-OSS 20B","openai/gpt-oss-120b:free":"GPT-OSS 120B","google/gemma-4-26b-a4b-it:free":"Gemma 4"};
-  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash")};
+  const modelNames={gemini:"Gemini Flash",mistral:"Mistral Small",groq:"Groq · GPT-OSS 120B",vaaya:"Vaaya · "+(vaayaNames[selectedVaayaModel]||"DeepSeek Flash"),nvidia:"NVIDIA · "+(selectedNvidiaModel.includes("lightning")?"Nemotron Lightning 30B":"Nemotron Super 120B")};
   $("modelLabel").textContent=modelNames[provider];
   document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.classList.toggle("active",el.dataset.vaayaModel===selectedVaayaModel));
-  $("vaayaModelChoices").hidden=true;
+  $("vaayaModelChoices").hidden=true;$("nvidiaModelChoices").hidden=true;
+  document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.classList.toggle("active",el.dataset.nvidiaModel===selectedNvidiaModel));
   $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(el=>el.hidden=false);
   $("modelStatus").textContent="● ONLINE";
   closeModelPicker();
   $("chatInput").placeholder="Напиши сообщение...";
-  $("attachImage").disabled=provider==="mistral"||provider==="groq"||provider==="vaaya";
+  $("attachImage").disabled=provider==="mistral"||provider==="groq"||provider==="vaaya"||provider==="nvidia";
   $("webSearchButton").disabled=false;
-  $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya")?"Вложения пока доступны в Gemini":"Прикрепить фото";
+  $("attachImage").title=(provider==="mistral"||provider==="groq"||provider==="vaaya"||provider==="nvidia")?"Вложения пока доступны в Gemini":"Прикрепить фото";
   document.querySelector(".suggestions").style.display=provider==="gemini"?"flex":"none";
   updateActiveChatHeader(null);drawHistory();loadChatList(provider,true);
 }
 document.querySelectorAll("[data-provider]").forEach(el=>el.addEventListener("click",()=>{
-  if(el.dataset.provider==="vaaya"){
+  if(el.dataset.provider==="vaaya"||el.dataset.provider==="nvidia"){
     $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=true);
-    $("vaayaModelChoices").hidden=false;
-    $("vaayaModelBack").focus();
+    if(el.dataset.provider==="vaaya"){$("vaayaModelChoices").hidden=false;$("vaayaModelBack").focus()}
+    else{$("nvidiaModelChoices").hidden=false;$("nvidiaModelBack").focus()}
     return;
   }
   switchProvider(el.dataset.provider);closeModelPicker();
@@ -419,8 +423,18 @@ document.querySelectorAll("[data-vaaya-model]").forEach(el=>el.addEventListener(
   switchProvider("vaaya");
   closeModelPicker();
 }));
+document.querySelectorAll("[data-nvidia-model]").forEach(el=>el.addEventListener("click",()=>{
+  selectedNvidiaModel=el.dataset.nvidiaModel;
+  localStorage.setItem("nexus_nvidia_model",selectedNvidiaModel);
+  switchProvider("nvidia");
+  closeModelPicker();
+}));
 $("vaayaModelBack").onclick=()=>{
   $("vaayaModelChoices").hidden=true;
+  $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=false);
+};
+$("nvidiaModelBack").onclick=()=>{
+  $("nvidiaModelChoices").hidden=true;
   $("modelPickerMenu").querySelectorAll("[data-provider]").forEach(item=>item.hidden=false);
 };
 function openModelPicker(){
@@ -497,7 +511,7 @@ async function sendMessage(value,images=[],editMeta=null){
     const response=await fetch("/api/assistant/chat",{
       method:"POST",
       headers:{"Content-Type":"application/json","X-Telegram-Init-Data":initData},
-      body:JSON.stringify({provider,model:provider==="vaaya"?selectedVaayaModel:undefined,chat_id:activeChatId,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
+      body:JSON.stringify({provider,model:provider==="vaaya"?selectedVaayaModel:provider==="nvidia"?selectedNvidiaModel:undefined,chat_id:activeChatId,message,local_now:localDateTime(),edit_message_id:editMeta?.messageId,web_search:webSearchEnabled,images:images.map(({mime_type,data})=>({mime_type,data}))})
     });
     const raw=await response.text();let data;
     try{data=JSON.parse(raw)}catch{throw Error("Сервер вернул некорректный ответ (HTTP "+response.status+")")}
@@ -513,7 +527,7 @@ async function sendMessage(value,images=[],editMeta=null){
   }
   if(searchTimer)clearInterval(searchTimer);
   pending.pending=false;pending.searching=false;input.disabled=false;send.disabled=false;
-  if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else geminiHistory=history;
+  if(activeProvider==="mistral")mistralHistory=history;else if(activeProvider==="groq")groqHistory=history;else if(activeProvider==="vaaya")vaayaHistory=history;else if(activeProvider==="nvidia")nvidiaHistory=history;else geminiHistory=history;
   drawHistory();input.blur();
   if(autoSpeechEnabled&&!pending.text.startsWith("Ошибка:")&&!pending.text.startsWith("Не удалось")){
     const actions=$("chatMessages").lastElementChild?.querySelector(".message-actions");

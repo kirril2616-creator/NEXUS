@@ -71,6 +71,32 @@ def ask_nexus(message: str, context: dict, provider: str = "gemini", model: str 
         response.raise_for_status()
         payload = response.json()
         return payload["choices"][0]["message"]["content"] or "Vaaya вернул пустой ответ."
+    if provider == "nvidia":
+        if not settings.nvidia_api_key:
+            raise RuntimeError("NVIDIA не подключён. Добавь NVIDIA_API_KEY в переменные окружения Render.")
+        if images:
+            raise RuntimeError("Отправка изображений через NVIDIA пока не поддерживается. Для фото выбери Gemini.")
+        selected_model = model or settings.nvidia_model
+        allowed_models = {"nvidia/nemotron-3-super-120b-a12b", "nvidia/nemotron-3.5-lightning-30b-a3b"}
+        if selected_model not in allowed_models:
+            raise RuntimeError("Неизвестная модель NVIDIA NIM.")
+        response = httpx.post(
+            "https://integrate.api.nvidia.com/v1/chat/completions",
+            headers={"Authorization": f"Bearer {settings.nvidia_api_key}", "Content-Type": "application/json"},
+            json={
+                "model": selected_model,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {"role": "user", "content": message},
+                ],
+                "temperature": 0.7,
+                "max_tokens": 1500,
+            },
+            timeout=120.0,
+        )
+        response.raise_for_status()
+        payload = response.json()
+        return payload["choices"][0]["message"]["content"] or "NVIDIA NIM вернул пустой ответ."
     if provider == "groq":
         if not settings.groq_api_key:
             raise RuntimeError("Groq не подключён. Добавь GROQ_API_KEY в переменные окружения Render.")
@@ -244,6 +270,7 @@ def identify_nexus_model(provider: str, model: str | None = None) -> dict:
             "mistral": (settings.mistral_api_key, "https://api.mistral.ai/v1/chat/completions", settings.mistral_model),
             "groq": (settings.groq_api_key, "https://api.groq.com/openai/v1/chat/completions", settings.groq_model),
             "vaaya": (settings.vaaya_api_key, "https://vaaya.ai/api/llm/v1/chat/completions", model or "deepseek/deepseek-v4.1-flash:free"),
+            "nvidia": (settings.nvidia_api_key, "https://integrate.api.nvidia.com/v1/chat/completions", model or settings.nvidia_model),
         }
         if provider not in configs:
             raise RuntimeError("Неизвестный AI-провайдер")

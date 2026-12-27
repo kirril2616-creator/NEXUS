@@ -13,6 +13,8 @@ class Settings(BaseSettings):
     vaaya_api_key: str = Field(default="", validation_alias=AliasChoices("VAAYA_API_KEY", "NEXUS_VAAYA_API_KEY"))
     groq_api_key: str = Field(default="", validation_alias=AliasChoices("GROQ_API_KEY"))
     groq_model: str = "openai/gpt-oss-120b"
+    nvidia_api_key: str = Field(default="", validation_alias=AliasChoices("NVIDIA_API_KEY", "NVIDIA_NIM_API_KEY"))
+    nvidia_model: str = "nvidia/nemotron-3-super-120b-a12b"
     tavily_api_key: str = Field(default="", validation_alias=AliasChoices("TAVILY_API_KEY"))
     codex_worker_url: str = Field(default="", validation_alias=AliasChoices("CODEX_WORKER_URL", "NEXUS_CODEX_WORKER_URL"))
     codex_worker_token: str = Field(default="", validation_alias=AliasChoices("NEXUS_CODEX_WORKER_TOKEN"))
