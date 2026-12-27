@@ -606,3 +606,34 @@ main{width:100%;max-width:none;margin:0 auto}
  .codex-compose-footer span:last-child{display:none}
 }
 @media(prefers-reduced-motion:reduce){.codex-view .codex-new-task,.codex-view .codex-suggestions .suggestion{transition:none}}
+
+
+/* CODEX — readable code blocks and workspace exports */
+.codex-view .codex-messages .message-wrap{width:min(100%,920px);max-width:100%;min-width:0}
+.codex-view .codex-messages .bot-message{white-space:pre-wrap;overflow-wrap:anywhere}
+.codex-code-panel{display:block;width:100%;max-width:100%;margin:14px 0;overflow:hidden;border:1px solid #303030;border-radius:10px;background:#070707;white-space:normal}
+.codex-code-header{height:36px;display:flex;align-items:center;justify-content:space-between;gap:12px;padding:0 11px;border-bottom:1px solid #252525;background:#101010}
+.codex-code-language{color:#999;font:700 9px var(--mono);letter-spacing:.1em;text-transform:uppercase}
+.codex-code-copy{padding:5px 8px;border:1px solid #333;border-radius:6px;background:#171717;color:#ccc;font:9px var(--body)}
+.codex-code-copy:active{background:#292929}
+.codex-code-pre{max-width:100%;margin:0;padding:14px;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;scrollbar-color:#444 transparent;background:#070707;color:#e5e5e5;white-space:pre;tab-size:2}
+.codex-code{display:block;min-width:max-content;color:#e5e5e5;font:12px/1.7 ui-monospace,SFMono-Regular,Consolas,monospace}
+.codex-code .tok-keyword{color:#d7b6ff}
+.codex-code .tok-string{color:#b9d99b}
+.codex-code .tok-comment{color:#777;font-style:italic}
+.codex-code .tok-tag{color:#8ecbff}
+.codex-code .tok-number{color:#e7bd83}
+.codex-file-panel{width:100%;margin:12px 0 4px;padding:12px;border:1px solid #303030;border-radius:10px;background:#090909}
+.codex-file-heading{margin-bottom:9px;color:#999;font:700 8px var(--mono);letter-spacing:.12em}
+.codex-file-row{display:flex;align-items:center;gap:9px;min-width:0;padding:8px 0;border-top:1px solid #202020}
+.codex-file-name{flex:1;min-width:0;overflow-wrap:anywhere;color:#e5e5e5;font:10px/1.5 ui-monospace,SFMono-Regular,Consolas,monospace}
+.codex-file-row small{flex:0 0 auto;color:#777;font:9px var(--mono)}
+.codex-file-download{width:29px;height:29px;flex:0 0 29px;border:1px solid #383838;border-radius:7px;background:#151515;color:#fff;font-size:16px}
+.codex-archive-download{width:100%;min-height:36px;margin-top:9px;padding:8px 10px;border:1px solid #555;border-radius:7px;background:#eee;color:#080808;font:700 10px var(--body)}
+.codex-archive-download:active{background:#ccc}
+@media(max-width:680px){
+ .codex-code-pre{padding:11px}
+ .codex-code{font-size:11px;line-height:1.65}
+ .codex-file-panel{padding:10px}
+ .codex-file-name{font-size:9px}
+}
