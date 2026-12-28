@@ -842,3 +842,11 @@ main{width:100%;max-width:none;margin:0 auto}
 .nexus-intro.is-started .nexus-intro-sequence{animation:none!important}
 @media(max-width:600px){.nexus-reference-graphic{width:min(190px,66vw)!important;max-height:34vh!important}}
 @media(prefers-reduced-motion:reduce){.nexus-ref-frame{transition:none!important}}
+
+/* NEXUS / 6-second procedural signal sequence */
+.nexus-intro-sequence{background:#000!important}
+.nexus-boot-canvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000}
+.nexus-reference-graphic{display:none!important}
+.nexus-intro.is-started .nexus-intro-sequence{opacity:1!important;visibility:visible!important}
+.nexus-intro.is-started .nexus-boot-skip{opacity:1;visibility:visible;pointer-events:auto}
+@media(prefers-reduced-motion:reduce){.nexus-boot-canvas{image-rendering:auto}}
