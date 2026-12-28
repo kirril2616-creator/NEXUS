@@ -806,3 +806,28 @@ main{width:100%;max-width:none;margin:0 auto}
   .nexus-boot-corner,.nexus-boot-symbol,.nexus-boot-status,.nexus-boot-progress,.nexus-boot-terminal{animation:none!important;opacity:1}
   .nexus-boot-progress span{animation:none!important;transform:scaleX(1)}
 }
+
+/* NEXUS reference boot reconstruction — restrained monochrome timeline */
+.nexus-intro{position:fixed!important;inset:0!important;z-index:99999!important;display:grid!important;place-items:center!important;overflow:hidden!important;background:#000!important;background-image:none!important;opacity:1;visibility:visible;transition:opacity .22s linear,visibility .22s linear}
+.nexus-intro:before,.nexus-intro:after,.nexus-code-wall{display:none!important;content:none!important}
+.nexus-entry{position:relative!important;z-index:2!important;display:flex!important;flex-direction:column!important;align-items:center!important;gap:0!important;opacity:1;transform:none!important;filter:none!important;text-align:center;transition:opacity .16s linear,visibility .16s linear}
+.nexus-entry-kicker{margin:0 0 24px!important;color:#777!important;font:500 9px/1.2 ui-monospace,SFMono-Regular,Consolas,monospace!important;letter-spacing:.22em!important}
+.nexus-enter{width:68px!important;height:68px!important;min-width:68px!important;display:grid!important;place-items:center!important;padding:0!important;border:1px solid #eee!important;border-radius:50%!important;background:#000!important;color:#fff!important;box-shadow:none!important;text-shadow:none!important;font:500 25px/1 "Space Grotesk",sans-serif!important;animation:nexus-enter-pulse 2.2s ease-in-out infinite!important}
+.nexus-enter:before,.nexus-enter:after,.nexus-enter-ring{display:none!important}
+.nexus-entry-title{margin:22px 0 0!important;color:#eee!important;font:600 10px/1.2 "Space Grotesk",sans-serif!important;letter-spacing:.28em!important}
+.nexus-entry-hint{margin:10px 0 0!important;color:#777!important;font:500 8px/1.4 "DM Sans",sans-serif!important;letter-spacing:.16em!important}
+.nexus-intro-sequence{position:absolute!important;inset:0!important;z-index:1!important;display:grid!important;place-items:center!important;width:100%!important;height:100%!important;min-height:0!important;margin:0!important;padding:0!important;border:0!important;border-radius:0!important;background:#000!important;box-shadow:none!important;opacity:0!important;visibility:hidden!important;transform:none!important;filter:none!important;pointer-events:none!important;animation:none!important;overflow:hidden!important}
+.nexus-intro-sequence:before,.nexus-intro-sequence:after{display:none!important;content:none!important}
+.nexus-intro.is-started .nexus-entry{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+.nexus-intro.is-started .nexus-intro-sequence{opacity:1!important;visibility:visible!important;animation:none!important}
+.nexus-reference-graphic{display:block;width:min(240px,68vw);height:auto;max-height:42vh;overflow:visible}
+.nexus-ref-frame{opacity:0;visibility:hidden;transition:none}
+.nexus-ref-frame.is-visible{opacity:1;visibility:visible}
+.nexus-ref-frame text{fill:#fff;font:500 10px Arial,Helvetica,sans-serif;letter-spacing:.02em}
+.nexus-boot-skip{position:absolute!important;z-index:5!important;top:max(16px,env(safe-area-inset-top))!important;right:16px!important;padding:8px 10px!important;border:1px solid #ffffff55!important;border-radius:2px!important;background:#000!important;color:#aaa!important;font:500 8px/1 ui-monospace,SFMono-Regular,Consolas,monospace!important;letter-spacing:.12em!important;opacity:0;visibility:hidden;pointer-events:none}
+.nexus-intro.is-started .nexus-boot-skip{opacity:1;visibility:visible;pointer-events:auto}
+.nexus-intro.is-black-pause .nexus-intro-sequence{background:#000!important}
+.nexus-intro.is-fading{opacity:0!important;visibility:hidden!important;pointer-events:none!important}
+@keyframes nexus-enter-pulse{0%,100%{border-color:#777;box-shadow:0 0 0 0 #fff0}50%{border-color:#fff;box-shadow:0 0 18px 1px #ffffff18}}
+@media(max-width:600px){.nexus-reference-graphic{width:min(220px,72vw);max-height:38vh}.nexus-boot-skip{top:max(12px,env(safe-area-inset-top))!important;right:12px!important}}
+@media(prefers-reduced-motion:reduce){.nexus-enter{animation:none!important}.nexus-intro{transition:none!important}}
