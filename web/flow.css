@@ -637,3 +637,102 @@ main{width:100%;max-width:none;margin:0 auto}
  .codex-file-panel{padding:10px}
  .codex-file-name{font-size:9px}
 }
+
+
+/* NEXUS / WATCH DOGS (2014)-ERA NETWORK ACCESS SEQUENCE */
+.nexus-intro{
+  background:#030405;
+  background-image:
+    radial-gradient(ellipse at 50% 48%,#101315 0%,#07090a 42%,#020303 82%),
+    linear-gradient(90deg,transparent 49.92%,#dce4e722 50%,transparent 50.08%);
+}
+.nexus-intro:after{
+  background:
+    linear-gradient(90deg,transparent 0 49.94%,#d8e0e51c 50%,transparent 50.06%),
+    radial-gradient(ellipse 82% 78% at 50% 46%,transparent 12%,#000 82%);
+}
+.nexus-code-wall{
+  inset:-12% 2%;
+  opacity:.14;
+  -webkit-mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 78%,transparent);
+  mask-image:linear-gradient(to bottom,transparent,#000 22%,#000 78%,transparent);
+}
+.nexus-code-wall pre{
+  color:#b9c3c6;
+  font-size:clamp(8px,1vw,11px);
+  line-height:2.25;
+  letter-spacing:.06em;
+  animation:watchdogs-code-drift 8s linear infinite;
+}
+.nexus-entry-kicker,.nexus-entry-hint{color:#7b8589}
+.nexus-enter{animation:entry-pulse 2.4s ease-in-out infinite}
+.nexus-enter-core{
+  border-radius:3px;
+  background:linear-gradient(145deg,#22292c,#07090a 70%);
+  box-shadow:inset 0 0 28px #dce5e50d,0 0 25px #dce5e510;
+  text-shadow:none;
+}
+.nexus-enter-ring{border-radius:3px;border-color:#aab8bc88}
+.nexus-enter-ring-inner{border-radius:2px;border-color:#aab8bc30}
+.nexus-enter:before,.nexus-enter:after{border-radius:2px}
+.nexus-intro-sequence{
+  width:min(620px,90vw);
+  min-height:340px;
+  justify-content:center;
+  padding:34px 20px 26px;
+  border:1px solid #d5e0e51b;
+  background:linear-gradient(135deg,#101416a8,#050708c9 62%,#1117198a);
+  box-shadow:0 24px 100px #000,inset 0 0 70px #cbd6da08;
+}
+.nexus-intro-sequence:before,.nexus-intro-sequence:after{
+  content:"";position:absolute;pointer-events:none;background:#d8e1e5;
+}
+.nexus-intro-sequence:before{left:-1px;top:-1px;width:54px;height:1px;box-shadow:0 340px #d8e1e5}
+.nexus-intro-sequence:after{right:-1px;top:-1px;width:1px;height:54px;box-shadow:-618px 0 #d8e1e5}
+.nexus-watchdogs-hud,.nexus-intro-terminal{
+  position:absolute;left:20px;right:20px;display:flex;justify-content:space-between;gap:12px;
+  color:#718087;font:500 8px/1.4 ui-monospace,SFMono-Regular,Consolas,monospace;
+  letter-spacing:.12em;text-transform:uppercase;
+}
+.nexus-watchdogs-hud{top:16px}
+.nexus-intro-terminal{bottom:15px;color:#59656a;font-size:7px;letter-spacing:.08em}
+.nexus-signal-crosshair{position:absolute;inset:50% auto auto 50%;width:min(390px,72vw);height:min(390px,72vw);transform:translate(-50%,-50%);pointer-events:none;opacity:0}
+.nexus-signal-crosshair i{position:absolute;background:#dce4e51c}
+.nexus-signal-crosshair i:nth-child(1),.nexus-signal-crosshair i:nth-child(2){left:50%;width:1px;height:100%;transform:translateX(-50%)}
+.nexus-signal-crosshair i:nth-child(3),.nexus-signal-crosshair i:nth-child(4){top:50%;height:1px;width:100%;transform:translateY(-50%)}
+.nexus-intro.is-started .nexus-signal-crosshair{animation:watchdogs-crosshair 4.2s ease-out both}
+.nexus-intro-emblem{width:78px;height:78px;margin-bottom:22px}
+.nexus-intro-ring,.nexus-intro-ring-inner{border-radius:2px;border-color:#a9b6ba65}
+.nexus-intro-core{width:52px;height:52px;border-radius:2px;background:#0b0f10;border-color:#c5d0d333;box-shadow:inset 0 0 24px #dce5e50b;color:#e5ecee}
+.nexus-intro-wordmark{font-size:25px;letter-spacing:.5em;padding-left:.5em;color:#e5ecee;text-shadow:0 0 22px #dce5e522}
+.nexus-intro-wordmark span{color:#879398}
+.nexus-intro-caption{color:#859196;letter-spacing:.22em;font-size:8px}
+.nexus-intro-progress{width:min(280px,64vw);height:2px;margin-top:27px;background:#dce5e51c}
+.nexus-intro-progress span{background:#dce5e5;box-shadow:0 0 10px #dce5e566;animation-duration:4s;animation-delay:.1s}
+.nexus-intro-code{min-height:12px;margin-top:15px;color:#b5c1c5;font-size:8px;letter-spacing:.18em}
+.nexus-intro.is-started .nexus-intro-sequence{
+  animation:watchdogs-sequence-in .65s cubic-bezier(.16,.7,.2,1) forwards;
+}
+.nexus-intro.is-started .nexus-intro-emblem{animation:watchdogs-lock-on .7s .2s both}
+.nexus-intro.is-started .nexus-intro-wordmark{animation:watchdogs-wordmark .55s .52s both}
+.nexus-intro.is-started .nexus-intro-caption{animation:intro-wordmark .5s .8s both}
+.nexus-intro.is-started .nexus-intro-code{animation:intro-wordmark .25s .95s both}
+.nexus-intro.is-leaving .nexus-intro-sequence{transform:scale(1.025);filter:brightness(1.8) blur(2px);transition:transform .28s,filter .28s}
+@keyframes watchdogs-code-drift{from{transform:translateY(12%)}to{transform:translateY(-12%)}}
+@keyframes watchdogs-sequence-in{0%{opacity:0;visibility:visible;transform:scale(.97) translateY(8px);filter:blur(8px)}55%{opacity:1;filter:blur(0)}70%{transform:translateX(3px)}78%{transform:translateX(-2px)}100%{opacity:1;visibility:visible;transform:none;filter:none}}
+@keyframes watchdogs-lock-on{0%{opacity:0;transform:scale(1.35);filter:blur(5px)}45%{opacity:1;transform:scale(.94);filter:blur(0)}58%{transform:translateX(4px)}66%{transform:translateX(-3px)}100%{transform:none}}
+@keyframes watchdogs-wordmark{0%{opacity:0;clip-path:inset(0 100% 0 0);transform:translateX(-8px)}55%{opacity:1;clip-path:inset(0 0 0 0);transform:translateX(2px)}70%{transform:translateX(-1px)}100%{opacity:1;transform:none}}
+@keyframes watchdogs-crosshair{0%{opacity:0;transform:translate(-50%,-50%) scale(1.3)}20%{opacity:.7}100%{opacity:.08;transform:translate(-50%,-50%) scale(.78)}}
+@media(max-width:520px){
+ .nexus-intro-sequence{min-height:300px;padding:32px 12px 25px;width:92vw}
+ .nexus-watchdogs-hud,.nexus-intro-terminal{left:12px;right:12px;font-size:6px;letter-spacing:.05em}
+ .nexus-intro-wordmark{font-size:21px}
+ .nexus-intro-caption{font-size:7px;letter-spacing:.12em}
+ .nexus-intro-emblem{width:68px;height:68px}
+ .nexus-intro-core{width:46px;height:46px}
+}
+@media(prefers-reduced-motion:reduce){
+ .nexus-code-wall pre{animation:none}
+ .nexus-intro.is-started .nexus-intro-sequence{animation:none;opacity:1;visibility:visible}
+ .nexus-intro.is-started .nexus-intro-progress span{animation:none;transform:scaleX(1)}
+}
