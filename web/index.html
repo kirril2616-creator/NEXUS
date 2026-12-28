@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&family=Space+Grotesk:wght@400;500;600;700&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="/flow.css?v=watchdogs-one-intro-20261228">
+<link rel="stylesheet" href="/flow.css?v=nexus-minimal-boot-20261228">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
 <div class="nexus-intro" id="nexusIntro"><div class="nexus-code-wall" aria-hidden="true"><pre>const NEXUS = await system.initialize({ mode: "OBSIDIAN" });
@@ -26,7 +26,13 @@
 [  0.139 ]  NEXUS CORE :: ONLINE
 const session = createWorkspace({ theme: "monochrome" });
 await session.attach("assistant", "vision", "arcade");
-process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true"><div class="nexus-watchdogs-hud"><span>NETWORK / NODE 001</span><span id="nexusHudTime">00:00:00</span><span>ENCRYPTION: ON</span></div><div class="nexus-signal-crosshair" aria-hidden="true"><i></i><i></i><i></i><i></i></div><div class="nexus-intro-emblem"><span class="nexus-intro-ring"></span><span class="nexus-intro-ring nexus-intro-ring-inner"></span><span class="nexus-intro-core">N</span></div><div class="nexus-intro-wordmark">NEXUS<span>.</span></div><div class="nexus-intro-caption">DECENTRALIZED INTELLIGENCE NETWORK</div><div class="nexus-intro-progress"><span></span></div><div class="nexus-intro-code" id="nexusIntroStatus">SCANNING LOCAL NODE...</div><div class="nexus-intro-terminal" aria-hidden="true"><span>SYS://NEXUS/CORE</span><span id="nexusTerminalStatus">HANDSHAKE_PENDING</span><span>0x7F2A · SECURE CHANNEL</span></div></div></div><audio id="nexusIntroAudio" src="/impact-sound.mp3" preload="auto"></audio>
+process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
+  <div class="nexus-boot-corner" aria-hidden="true"><i></i><i></i><i></i><span>× × ×</span></div>
+  <div class="nexus-boot-symbol" aria-hidden="true"><span class="nexus-boot-diamond"></span><span class="nexus-boot-circle"></span></div>
+  <div class="nexus-boot-status" id="nexusIntroStatus">SYSTEM CHECK</div>
+  <div class="nexus-boot-progress"><span></span></div>
+  <div class="nexus-boot-terminal" id="nexusTerminalStatus">INITIALIZING</div>
+</div></div>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
@@ -229,7 +235,61 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
 </div>
 <div id="toast" class="toast"></div>
 <script>
-(()=>{const intro=document.getElementById("nexusIntro"),enter=document.getElementById("nexusEnter"),entry=document.getElementById("nexusEntry"),sequence=document.getElementById("nexusIntroSequence"),audio=document.getElementById("nexusIntroAudio"),hint=document.getElementById("nexusEntryHint"),status=document.getElementById("nexusIntroStatus"),terminal=document.getElementById("nexusTerminalStatus"),clock=document.getElementById("nexusHudTime");if(!intro||!enter)return;const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;if(reduced){intro.remove();return}let started=false;enter.addEventListener("click",()=>{if(started)return;started=true;if(audio){try{audio.currentTime=0;const playback=audio.play();playback?.catch(()=>{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"})}catch{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"}}entry.setAttribute("aria-hidden","true");sequence.setAttribute("aria-hidden","false");intro.classList.add("is-started");const stages=[["SCANNING LOCAL NODE...","NODE_SCAN"],["MAPPING ENCRYPTED ROUTES...","ROUTE_DISCOVERY"],["VERIFYING IDENTITY KEY...","KEY_EXCHANGE"],["ESTABLISHING SECURE CHANNEL...","TLS_HANDSHAKE"],["ACCESS GRANTED","SESSION_ACTIVE"]];stages.forEach(([label,code],index)=>window.setTimeout(()=>{if(status)status.textContent=label;if(terminal)terminal.textContent=code},index*760));if(clock){const start=Date.now();const tick=()=>{if(!document.body.contains(intro))return;const elapsed=Math.floor((Date.now()-start)/1000);clock.textContent="00:00:"+String(elapsed).padStart(2,"0");if(elapsed<5)window.setTimeout(tick,250)};tick()}window.setTimeout(()=>{intro.classList.add("is-leaving");window.setTimeout(()=>intro.remove(),650)},4300)})})();
+(()=> {
+  const intro=document.getElementById("nexusIntro");
+  const enter=document.getElementById("nexusEnter");
+  const entry=document.getElementById("nexusEntry");
+  const sequence=document.getElementById("nexusIntroSequence");
+  const hint=document.getElementById("nexusEntryHint");
+  const status=document.getElementById("nexusIntroStatus");
+  const terminal=document.getElementById("nexusTerminalStatus");
+  if(!intro||!enter||!sequence)return;
+  const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+  if(reduced){intro.remove();return}
+  let started=false;
+  function playBootSound(){
+    const AudioContext=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContext)throw new Error("Web Audio unavailable");
+    const ctx=new AudioContext();
+    const master=ctx.createGain();
+    master.gain.setValueAtTime(0.0001,ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(0.22,ctx.currentTime+0.12);
+    master.gain.setValueAtTime(0.22,ctx.currentTime+4.9);
+    master.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+5.9);
+    master.connect(ctx.destination);
+    const drone=ctx.createOscillator(),droneGain=ctx.createGain(),filter=ctx.createBiquadFilter();
+    drone.type="sine";drone.frequency.setValueAtTime(48,ctx.currentTime);drone.frequency.linearRampToValueAtTime(76,ctx.currentTime+4.8);
+    filter.type="lowpass";filter.frequency.value=180;droneGain.gain.value=0.16;
+    drone.connect(filter);filter.connect(droneGain);droneGain.connect(master);drone.start();drone.stop(ctx.currentTime+6);
+    [[0.45,740],[1.55,520],[2.35,880],[4.05,660],[5.02,990]].forEach(([delay,freq])=>{
+      const osc=ctx.createOscillator(),gain=ctx.createGain();
+      osc.type="sine";osc.frequency.setValueAtTime(freq,ctx.currentTime+delay);
+      gain.gain.setValueAtTime(0.0001,ctx.currentTime+delay);
+      gain.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+delay+0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+delay+0.18);
+      osc.connect(gain);gain.connect(master);osc.start(ctx.currentTime+delay);osc.stop(ctx.currentTime+delay+0.2);
+    });
+    window.setTimeout(()=>ctx.close().catch(()=>{}),6500);
+  }
+  enter.addEventListener("click",()=>{
+    if(started)return;started=true;
+    try{playBootSound()}catch{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"}
+    entry.setAttribute("aria-hidden","true");
+    sequence.setAttribute("aria-hidden","false");
+    intro.classList.add("is-started");
+    const stages=[
+      ["SYSTEM CHECK","BOOT_SEQUENCE"],
+      ["SYSTEM LOADING","CORE_INITIALIZATION"],
+      ["NEXUS READY","SESSION_ACTIVE"]
+    ];
+    stages.forEach(([label,code],index)=>window.setTimeout(()=>{
+      if(status)status.textContent=label;
+      if(terminal)terminal.textContent=code;
+    },[250,2050,4450][index]));
+    window.setTimeout(()=>intro.classList.add("is-leaving"),5450);
+    window.setTimeout(()=>intro.remove(),6100);
+  });
+})();
 </script>
 <script src="/app.js?v=codex-workspace-20261225"></script>\n<script src="/games.js?v=4"></script>
 </body></html>
