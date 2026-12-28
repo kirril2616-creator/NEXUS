@@ -831,3 +831,14 @@ main{width:100%;max-width:none;margin:0 auto}
 @keyframes nexus-enter-pulse{0%,100%{border-color:#777;box-shadow:0 0 0 0 #fff0}50%{border-color:#fff;box-shadow:0 0 18px 1px #ffffff18}}
 @media(max-width:600px){.nexus-reference-graphic{width:min(220px,72vw);max-height:38vh}.nexus-boot-skip{top:max(12px,env(safe-area-inset-top))!important;right:12px!important}}
 @media(prefers-reduced-motion:reduce){.nexus-enter{animation:none!important}.nexus-intro{transition:none!important}}
+
+/* Rapid symbol cuts and brief signal-like flicker */
+.nexus-reference-graphic{width:min(210px,62vw)!important;height:auto!important;max-height:38vh!important;overflow:visible!important;filter:drop-shadow(0 0 2px #fff5)}
+.nexus-ref-frame{opacity:0!important;visibility:hidden!important;transition:none!important}
+.nexus-ref-frame.is-visible{opacity:1!important;visibility:visible!important}
+.nexus-ref-frame text{fill:#fff;font:500 10px Arial,Helvetica,sans-serif;letter-spacing:.015em}
+.nexus-intro-sequence.is-flicker-black{background:#000!important}
+.nexus-intro-sequence.is-flicker-black .nexus-reference-graphic{opacity:0!important}
+.nexus-intro.is-started .nexus-intro-sequence{animation:none!important}
+@media(max-width:600px){.nexus-reference-graphic{width:min(190px,66vw)!important;max-height:34vh!important}}
+@media(prefers-reduced-motion:reduce){.nexus-ref-frame{transition:none!important}}
