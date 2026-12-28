@@ -21,20 +21,39 @@
     <div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div>
   </div>
   <div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
-    <svg class="nexus-reference-graphic" viewBox="0 0 240 180" role="img" aria-label="Последовательность системной загрузки">
-      <g id="nexusRefFrameOne" class="nexus-ref-frame">
-        <path d="M120 28 L192 90 L120 152 L48 90 Z" fill="none" stroke="#fff" stroke-width="1.15"/>
-        <rect x="83" y="69" width="74" height="7" fill="#fff"/>
-        <rect x="68" y="82" width="104" height="8" fill="#fff"/>
-        <rect x="78" y="96" width="84" height="8" fill="#fff"/>
-        <rect x="91" y="110" width="58" height="7" fill="#fff"/>
+    <svg class="nexus-reference-graphic" viewBox="0 0 240 180" role="img" aria-label="Rapidly changing system symbols">
+      <g class="nexus-ref-frame" data-frame="bars-diamond">
+        <path d="M120 28 L192 90 L120 152 L48 90 Z" fill="none" stroke="#fff" stroke-width="1.2"/>
+        <rect x="83" y="69" width="74" height="7" fill="#fff"/><rect x="68" y="82" width="104" height="8" fill="#fff"/><rect x="78" y="96" width="84" height="8" fill="#fff"/><rect x="91" y="110" width="58" height="7" fill="#fff"/>
       </g>
-      <g id="nexusRefFrameTwo" class="nexus-ref-frame">
-        <rect x="116" y="51" width="8" height="8" fill="#fff"/>
-        <rect x="82" y="72" width="76" height="7" fill="#fff"/>
-        <rect x="68" y="86" width="104" height="8" fill="#fff"/>
-        <rect x="91" y="101" width="58" height="7" fill="#fff"/>
-        <text x="120" y="132" text-anchor="middle">System Loading</text>
+      <g class="nexus-ref-frame" data-frame="bars-loading">
+        <rect x="116" y="48" width="8" height="8" fill="#fff"/><rect x="82" y="67" width="76" height="7" fill="#fff"/><rect x="68" y="81" width="104" height="8" fill="#fff"/><rect x="91" y="96" width="58" height="7" fill="#fff"/>
+        <text x="120" y="127" text-anchor="middle">System Loading</text>
+      </g>
+      <g class="nexus-ref-frame" data-frame="three-lines">
+        <path d="M78 78 H162 M88 90 H152 M70 102 H170" stroke="#fff" stroke-width="1.4" fill="none"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="diamond">
+        <path d="M120 43 L167 90 L120 137 L73 90 Z" fill="none" stroke="#fff" stroke-width="1.5"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="hex-login">
+        <path d="M120 42 L160 65 L160 111 L120 134 L80 111 L80 65 Z" fill="none" stroke="#fff" stroke-width="1.5"/>
+        <text x="120" y="93" text-anchor="middle">Login</text>
+      </g>
+      <g class="nexus-ref-frame" data-frame="inverted-triangle">
+        <path d="M68 58 H172 L120 143 Z" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M94 58 L120 100 L146 58" fill="none" stroke="#fff" stroke-width="1"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="diamond-cross">
+        <path d="M120 42 L168 90 L120 138 L72 90 Z" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M88 58 L152 122 M152 58 L88 122" stroke="#fff" stroke-width="1.2"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="overlap-triangles">
+        <path d="M120 38 L165 123 H75 Z M120 142 L75 57 H165 Z" fill="none" stroke="#fff" stroke-width="1.4"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="circle-hex">
+        <circle cx="120" cy="90" r="58" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M120 42 L162 66 L162 114 L120 138 L78 114 L78 66 Z" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M120 42 V138 M78 66 L162 114 M162 66 L78 114" stroke="#fff" stroke-width="1"/>
+      </g>
+      <g class="nexus-ref-frame" data-frame="bars-initializing">
+        <rect x="116" y="43" width="8" height="8" fill="#fff"/><rect x="84" y="63" width="72" height="7" fill="#fff"/><rect x="70" y="77" width="100" height="8" fill="#fff"/><rect x="82" y="92" width="76" height="7" fill="#fff"/><text x="120" y="127" text-anchor="middle">Initializing</text>
       </g>
     </svg>
   </div>
@@ -247,35 +266,38 @@
   const enter=document.getElementById("nexusEnter");
   const entry=document.getElementById("nexusEntry");
   const sequence=document.getElementById("nexusIntroSequence");
-  const frameOne=document.getElementById("nexusRefFrameOne");
-  const frameTwo=document.getElementById("nexusRefFrameTwo");
   const skip=document.getElementById("nexusBootSkip");
-  if(!intro||!enter||!sequence||!frameOne||!frameTwo)return;
+  if(!intro||!enter||!sequence)return;
+  const frames=[...sequence.querySelectorAll("[data-frame]")];
+  if(!frames.length)return;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if(reduced){intro.remove();return;}
-  let started=false,finished=false;
-  const timers=[];
-  const later=(fn,ms)=>timers.push(window.setTimeout(fn,ms));
-  function finish(){
-    if(finished)return;
-    finished=true;
-    timers.forEach(window.clearTimeout);
-    intro.classList.add("is-fading");
-    window.setTimeout(()=>intro.remove(),220);
+  let started=false,finished=false,timer=null,step=0;
+  const timeline=[
+    {at:0,frame:-1,hold:1000},
+    {at:1000,frame:0,hold:115}, {at:1115,frame:2,hold:75}, {at:1190,frame:3,hold:90}, {at:1280,frame:0,hold:85}, {at:1365,frame:1,hold:115},
+    {at:1480,frame:0,hold:70}, {at:1550,frame:2,hold:90}, {at:1640,frame:3,hold:75}, {at:1715,frame:1,hold:105}, {at:1820,frame:0,hold:90},
+    {at:1910,frame:2,hold:75}, {at:1985,frame:3,hold:90}, {at:2075,frame:1,hold:110}, {at:2185,frame:-1,hold:150},
+    {at:2335,frame:1,hold:95}, {at:2430,frame:0,hold:75}, {at:2505,frame:1,hold:95}, {at:2600,frame:-1,hold:400},
+    {at:3000,frame:-1,hold:4500},
+    {at:7500,frame:2,hold:100}, {at:7600,frame:3,hold:85}, {at:7685,frame:4,hold:120}, {at:7805,frame:2,hold:75},
+    {at:7880,frame:5,hold:100}, {at:7980,frame:3,hold:75}, {at:8055,frame:6,hold:110}, {at:8165,frame:4,hold:80},
+    {at:8245,frame:7,hold:110}, {at:8355,frame:5,hold:75}, {at:8430,frame:8,hold:130}, {at:8560,frame:6,hold:80},
+    {at:8640,frame:7,hold:95}, {at:8735,frame:8,hold:115}, {at:8850,frame:4,hold:80}, {at:8930,frame:5,hold:90},
+    {at:9020,frame:6,hold:75}, {at:9095,frame:7,hold:90}, {at:9185,frame:8,hold:115}, {at:9300,frame:9,hold:150},
+    {at:9450,frame:8,hold:90}, {at:9540,frame:6,hold:75}, {at:9615,frame:9,hold:130}, {at:9745,frame:-1,hold:700},
+    {at:10445,frame:9,hold:140}, {at:10585,frame:8,hold:100}, {at:10685,frame:7,hold:85}, {at:10770,frame:9,hold:160},
+    {at:10930,frame:-1,hold:850}
+  ];
+  function show(index){frames.forEach((el,i)=>el.classList.toggle("is-visible",i===index));}
+  function finish(){if(finished)return;finished=true;if(timer)clearTimeout(timer);show(-1);intro.classList.add("is-fading");window.setTimeout(()=>intro.remove(),240);}
+  function play(){
+    if(step>=timeline.length){finish();return;}
+    const item=timeline[step++];show(item.frame);
+    // Short, irregular blackouts create the sharp flicker of the reference.
+    if(item.frame>=0&&step%4===0){sequence.classList.add("is-flicker-black");window.setTimeout(()=>sequence.classList.remove("is-flicker-black"),24);}
+    timer=window.setTimeout(play,item.hold);
   }
-  function begin(){
-    if(started||finished)return;
-    started=true;
-    entry?.setAttribute("aria-hidden","true");
-    sequence.setAttribute("aria-hidden","false");
-    intro.classList.add("is-started");
-    // Reference timeline: black 0–1s; bars + diamond 1–3s;
-    // "System Loading" composition 3–4s; black 4–6s.
-    later(()=>frameOne.classList.add("is-visible"),1000);
-    later(()=>{frameOne.classList.remove("is-visible");frameTwo.classList.add("is-visible");},3000);
-    later(()=>{frameTwo.classList.remove("is-visible");intro.classList.add("is-black-pause");},4000);
-    later(finish,6000);
-  }
+  function begin(){if(started||finished)return;started=true;entry?.setAttribute("aria-hidden","true");sequence.setAttribute("aria-hidden","false");intro.classList.add("is-started");if(reduced){show(9);window.setTimeout(finish,450);return;}play();}
   enter.addEventListener("click",begin);
   skip?.addEventListener("click",finish);
 })();
