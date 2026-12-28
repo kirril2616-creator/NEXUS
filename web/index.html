@@ -13,26 +13,33 @@
 <link rel="stylesheet" href="/flow.css?v=nexus-minimal-boot-20261228">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
-<div class="nexus-intro" id="nexusIntro"><div class="nexus-code-wall" aria-hidden="true"><pre>const NEXUS = await system.initialize({ mode: "OBSIDIAN" });
-[  0.004 ]  loading interface kernel ............ OK
-[  0.017 ]  mounting neural workspace ........... OK
-[  0.026 ]  syncing model registry .............. READY
-[  0.041 ]  resolving runtime environment ....... OK
-[  0.058 ]  preparing secure session ............ OK
-[  0.073 ]  initializing visual engine .......... READY
-[  0.091 ]  connecting assistant modules ........ OK
-[  0.108 ]  calibrating signal matrix ........... OK
-[  0.124 ]  restoring workspace state ........... DONE
-[  0.139 ]  NEXUS CORE :: ONLINE
-const session = createWorkspace({ theme: "monochrome" });
-await session.attach("assistant", "vision", "arcade");
-process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
-  <div class="nexus-boot-corner" aria-hidden="true"><i></i><i></i><i></i><span>× × ×</span></div>
-  <div class="nexus-boot-symbol" aria-hidden="true"><span class="nexus-boot-diamond"></span><span class="nexus-boot-circle"></span></div>
-  <div class="nexus-boot-status" id="nexusIntroStatus">SYSTEM CHECK</div>
-  <div class="nexus-boot-progress"><span></span></div>
-  <div class="nexus-boot-terminal" id="nexusTerminalStatus">INITIALIZING</div>
-</div></div>
+<div class="nexus-intro" id="nexusIntro">
+  <div class="nexus-entry" id="nexusEntry">
+    <div class="nexus-entry-kicker">NEXUS SYSTEM</div>
+    <button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS">N</button>
+    <div class="nexus-entry-title">NEXUS</div>
+    <div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div>
+  </div>
+  <div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
+    <svg class="nexus-reference-graphic" viewBox="0 0 240 180" role="img" aria-label="Последовательность системной загрузки">
+      <g id="nexusRefFrameOne" class="nexus-ref-frame">
+        <path d="M120 28 L192 90 L120 152 L48 90 Z" fill="none" stroke="#fff" stroke-width="1.15"/>
+        <rect x="83" y="69" width="74" height="7" fill="#fff"/>
+        <rect x="68" y="82" width="104" height="8" fill="#fff"/>
+        <rect x="78" y="96" width="84" height="8" fill="#fff"/>
+        <rect x="91" y="110" width="58" height="7" fill="#fff"/>
+      </g>
+      <g id="nexusRefFrameTwo" class="nexus-ref-frame">
+        <rect x="116" y="51" width="8" height="8" fill="#fff"/>
+        <rect x="82" y="72" width="76" height="7" fill="#fff"/>
+        <rect x="68" y="86" width="104" height="8" fill="#fff"/>
+        <rect x="91" y="101" width="58" height="7" fill="#fff"/>
+        <text x="120" y="132" text-anchor="middle">System Loading</text>
+      </g>
+    </svg>
+  </div>
+  <button class="nexus-boot-skip" id="nexusBootSkip" type="button">ПРОПУСТИТЬ</button>
+</div>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
@@ -240,56 +247,39 @@ process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><d
   const enter=document.getElementById("nexusEnter");
   const entry=document.getElementById("nexusEntry");
   const sequence=document.getElementById("nexusIntroSequence");
-  const hint=document.getElementById("nexusEntryHint");
-  const status=document.getElementById("nexusIntroStatus");
-  const terminal=document.getElementById("nexusTerminalStatus");
-  if(!intro||!enter||!sequence)return;
+  const frameOne=document.getElementById("nexusRefFrameOne");
+  const frameTwo=document.getElementById("nexusRefFrameTwo");
+  const skip=document.getElementById("nexusBootSkip");
+  if(!intro||!enter||!sequence||!frameOne||!frameTwo)return;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  if(reduced){intro.remove();return}
-  let started=false;
-  function playBootSound(){
-    const AudioContext=window.AudioContext||window.webkitAudioContext;
-    if(!AudioContext)throw new Error("Web Audio unavailable");
-    const ctx=new AudioContext();
-    const master=ctx.createGain();
-    master.gain.setValueAtTime(0.0001,ctx.currentTime);
-    master.gain.exponentialRampToValueAtTime(0.22,ctx.currentTime+0.12);
-    master.gain.setValueAtTime(0.22,ctx.currentTime+4.9);
-    master.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+5.9);
-    master.connect(ctx.destination);
-    const drone=ctx.createOscillator(),droneGain=ctx.createGain(),filter=ctx.createBiquadFilter();
-    drone.type="sine";drone.frequency.setValueAtTime(48,ctx.currentTime);drone.frequency.linearRampToValueAtTime(76,ctx.currentTime+4.8);
-    filter.type="lowpass";filter.frequency.value=180;droneGain.gain.value=0.16;
-    drone.connect(filter);filter.connect(droneGain);droneGain.connect(master);drone.start();drone.stop(ctx.currentTime+6);
-    [[0.45,740],[1.55,520],[2.35,880],[4.05,660],[5.02,990]].forEach(([delay,freq])=>{
-      const osc=ctx.createOscillator(),gain=ctx.createGain();
-      osc.type="sine";osc.frequency.setValueAtTime(freq,ctx.currentTime+delay);
-      gain.gain.setValueAtTime(0.0001,ctx.currentTime+delay);
-      gain.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+delay+0.012);
-      gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+delay+0.18);
-      osc.connect(gain);gain.connect(master);osc.start(ctx.currentTime+delay);osc.stop(ctx.currentTime+delay+0.2);
-    });
-    window.setTimeout(()=>ctx.close().catch(()=>{}),6500);
+  if(reduced){intro.remove();return;}
+  let started=false,finished=false;
+  const timers=[];
+  const later=(fn,ms)=>timers.push(window.setTimeout(fn,ms));
+  function finish(){
+    if(finished)return;
+    finished=true;
+    timers.forEach(window.clearTimeout);
+    intro.classList.add("is-fading");
+    window.setTimeout(()=>intro.remove(),220);
   }
-  enter.addEventListener("click",()=>{
-    if(started)return;started=true;
-    try{playBootSound()}catch{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"}
-    entry.setAttribute("aria-hidden","true");
+  function begin(){
+    if(started||finished)return;
+    started=true;
+    entry?.setAttribute("aria-hidden","true");
     sequence.setAttribute("aria-hidden","false");
     intro.classList.add("is-started");
-    const stages=[
-      ["SYSTEM CHECK","BOOT_SEQUENCE"],
-      ["SYSTEM LOADING","CORE_INITIALIZATION"],
-      ["NEXUS READY","SESSION_ACTIVE"]
-    ];
-    stages.forEach(([label,code],index)=>window.setTimeout(()=>{
-      if(status)status.textContent=label;
-      if(terminal)terminal.textContent=code;
-    },[250,2050,4450][index]));
-    window.setTimeout(()=>intro.classList.add("is-leaving"),5450);
-    window.setTimeout(()=>intro.remove(),6100);
-  });
+    // Reference timeline: black 0–1s; bars + diamond 1–3s;
+    // "System Loading" composition 3–4s; black 4–6s.
+    later(()=>frameOne.classList.add("is-visible"),1000);
+    later(()=>{frameOne.classList.remove("is-visible");frameTwo.classList.add("is-visible");},3000);
+    later(()=>{frameTwo.classList.remove("is-visible");intro.classList.add("is-black-pause");},4000);
+    later(finish,6000);
+  }
+  enter.addEventListener("click",begin);
+  skip?.addEventListener("click",finish);
 })();
 </script>
+
 <script src="/app.js?v=codex-workspace-20261225"></script>\n<script src="/games.js?v=4"></script>
 </body></html>
