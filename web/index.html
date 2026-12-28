@@ -59,7 +59,6 @@
       </g>
     </svg>
   </div>
-  <button class="nexus-boot-skip" id="nexusBootSkip" type="button">ПРОПУСТИТЬ</button>
 </div>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
@@ -268,7 +267,6 @@
   const enter=document.getElementById("nexusEnter");
   const entry=document.getElementById("nexusEntry");
   const sequence=document.getElementById("nexusIntroSequence");
-  const skip=document.getElementById("nexusBootSkip");
   const canvas=document.getElementById("nexusBootCanvas");
   if(!intro||!enter||!sequence||!canvas)return;
   const ctx=canvas.getContext("2d",{alpha:false});
@@ -374,7 +372,6 @@
     startAt=performance.now();lastCut=0;raf=requestAnimationFrame(draw);
   }
   enter.addEventListener("click",begin);
-  skip?.addEventListener("click",finish);
   window.addEventListener("resize",()=>{if(started&&!finished)resize();},{passive:true});
 })();
 </script>>
