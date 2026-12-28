@@ -866,8 +866,11 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                 "approvalPolicy": "never",
                 "sandboxPolicy": {
                     "type": "workspaceWrite",
+                    "writableRoots": [str(root)],
                     "networkAccess": False,
                 },
+                "effort": "low",
+                "summary": "concise",
             },
         })
         turn_result = await wait_for_response(2, pending_events)
