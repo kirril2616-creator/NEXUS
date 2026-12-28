@@ -13,53 +13,26 @@
 <link rel="stylesheet" href="/flow.css?v=nexus-minimal-boot-20261228">
 <link rel="stylesheet" href="/chat-first.css?v=1">\n<link rel="stylesheet" href="/games.css?v=1">\n<link rel="stylesheet" href="/typography.css?v=1">\n</head>
 <body>
-<div class="nexus-intro" id="nexusIntro">
-  <div class="nexus-entry" id="nexusEntry">
-    <div class="nexus-entry-kicker">NEXUS SYSTEM</div>
-    <button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS">N</button>
-    <div class="nexus-entry-title">NEXUS</div>
-    <div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div>
-  </div>
-  <div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
-    <canvas class="nexus-boot-canvas" id="nexusBootCanvas" aria-hidden="true"></canvas>
-    
-    <svg class="nexus-reference-graphic" viewBox="0 0 240 180" role="img" aria-label="Rapidly changing system symbols">
-      <g class="nexus-ref-frame" data-frame="bars-diamond">
-        <path d="M120 28 L192 90 L120 152 L48 90 Z" fill="none" stroke="#fff" stroke-width="1.2"/>
-        <rect x="83" y="69" width="74" height="7" fill="#fff"/><rect x="68" y="82" width="104" height="8" fill="#fff"/><rect x="78" y="96" width="84" height="8" fill="#fff"/><rect x="91" y="110" width="58" height="7" fill="#fff"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="bars-loading">
-        <rect x="116" y="48" width="8" height="8" fill="#fff"/><rect x="82" y="67" width="76" height="7" fill="#fff"/><rect x="68" y="81" width="104" height="8" fill="#fff"/><rect x="91" y="96" width="58" height="7" fill="#fff"/>
-        <text x="120" y="127" text-anchor="middle">System Loading</text>
-      </g>
-      <g class="nexus-ref-frame" data-frame="three-lines">
-        <path d="M78 78 H162 M88 90 H152 M70 102 H170" stroke="#fff" stroke-width="1.4" fill="none"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="diamond">
-        <path d="M120 43 L167 90 L120 137 L73 90 Z" fill="none" stroke="#fff" stroke-width="1.5"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="hex-login">
-        <path d="M120 42 L160 65 L160 111 L120 134 L80 111 L80 65 Z" fill="none" stroke="#fff" stroke-width="1.5"/>
-        <text x="120" y="93" text-anchor="middle">Login</text>
-      </g>
-      <g class="nexus-ref-frame" data-frame="inverted-triangle">
-        <path d="M68 58 H172 L120 143 Z" fill="none" stroke="#fff" stroke-width="1.5"/><path d="M94 58 L120 100 L146 58" fill="none" stroke="#fff" stroke-width="1"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="diamond-cross">
-        <path d="M120 42 L168 90 L120 138 L72 90 Z" fill="none" stroke="#fff" stroke-width="1.4"/><path d="M88 58 L152 122 M152 58 L88 122" stroke="#fff" stroke-width="1.2"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="overlap-triangles">
-        <path d="M120 38 L165 123 H75 Z M120 142 L75 57 H165 Z" fill="none" stroke="#fff" stroke-width="1.4"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="circle-hex">
-        <circle cx="120" cy="90" r="58" fill="none" stroke="#fff" stroke-width="1.2"/><path d="M120 42 L162 66 L162 114 L120 138 L78 114 L78 66 Z" fill="none" stroke="#fff" stroke-width="1.3"/><path d="M120 42 V138 M78 66 L162 114 M162 66 L78 114" stroke="#fff" stroke-width="1"/>
-      </g>
-      <g class="nexus-ref-frame" data-frame="bars-initializing">
-        <rect x="116" y="43" width="8" height="8" fill="#fff"/><rect x="84" y="63" width="72" height="7" fill="#fff"/><rect x="70" y="77" width="100" height="8" fill="#fff"/><rect x="82" y="92" width="76" height="7" fill="#fff"/><text x="120" y="127" text-anchor="middle">Initializing</text>
-      </g>
-    </svg>
-  </div>
-</div>
+<div class="nexus-intro" id="nexusIntro"><div class="nexus-code-wall" aria-hidden="true"><pre>const NEXUS = await system.initialize({ mode: "OBSIDIAN" });
+[  0.004 ]  loading interface kernel ............ OK
+[  0.017 ]  mounting neural workspace ........... OK
+[  0.026 ]  syncing model registry .............. READY
+[  0.041 ]  resolving runtime environment ....... OK
+[  0.058 ]  preparing secure session ............ OK
+[  0.073 ]  initializing visual engine .......... READY
+[  0.091 ]  connecting assistant modules ........ OK
+[  0.108 ]  calibrating signal matrix ........... OK
+[  0.124 ]  restoring workspace state ........... DONE
+[  0.139 ]  NEXUS CORE :: ONLINE
+const session = createWorkspace({ theme: "monochrome" });
+await session.attach("assistant", "vision", "arcade");
+process.status = "READY";</pre></div><div class="nexus-entry" id="nexusEntry"><div class="nexus-entry-kicker">NEXUS SYSTEM / 001</div><button class="nexus-enter" id="nexusEnter" type="button" aria-label="Начать работу с NEXUS"><span class="nexus-enter-ring"></span><span class="nexus-enter-ring nexus-enter-ring-inner"></span><span class="nexus-enter-core">N</span></button><div class="nexus-entry-title">ВОЙТИ В NEXUS</div><div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div></div><div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
+  <div class="nexus-boot-corner" aria-hidden="true"><i></i><i></i><i></i><span>× × ×</span></div>
+  <div class="nexus-boot-symbol" aria-hidden="true"><span class="nexus-boot-diamond"></span><span class="nexus-boot-circle"></span></div>
+  <div class="nexus-boot-status" id="nexusIntroStatus">SYSTEM CHECK</div>
+  <div class="nexus-boot-progress"><span></span></div>
+  <div class="nexus-boot-terminal" id="nexusTerminalStatus">INITIALIZING</div>
+</div></div>
 <div class="ambient ambient-one"></div><div class="ambient ambient-two"></div><div class="noise"></div>
 <div class="app-shell">
   <aside class="mobile-nav" id="toolsDrawer" aria-label="Инструменты" hidden>
@@ -267,112 +240,55 @@
   const enter=document.getElementById("nexusEnter");
   const entry=document.getElementById("nexusEntry");
   const sequence=document.getElementById("nexusIntroSequence");
-  const canvas=document.getElementById("nexusBootCanvas");
-  if(!intro||!enter||!sequence||!canvas)return;
-  const ctx=canvas.getContext("2d",{alpha:false});
-  if(!ctx)return;
+  const hint=document.getElementById("nexusEntryHint");
+  const status=document.getElementById("nexusIntroStatus");
+  const terminal=document.getElementById("nexusTerminalStatus");
+  if(!intro||!enter||!sequence)return;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  let started=false,finished=false,raf=0,startAt=0,lastCut=0,scene=0,flash=0;
-  let width=0,height=0,dpr=1;
-  const labels=["SYSTEM LOADING","SIGNAL FOUND","ACCESS NODE","INITIALIZING","NEXUS CORE"];
-  const polygon=(x,y,r,sides,rotation=0)=>{
-    ctx.beginPath();
-    for(let i=0;i<sides;i++){
-      const a=rotation+i*Math.PI*2/sides;
-      const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;
-      if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
-    }
-    ctx.closePath();ctx.stroke();
-  };
-  function resize(){
-    dpr=Math.min(window.devicePixelRatio||1,2);
-    width=Math.max(1,canvas.clientWidth);height=Math.max(1,canvas.clientHeight);
-    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
-    ctx.setTransform(dpr,0,0,dpr,0,0);
+  if(reduced){intro.remove();return}
+  let started=false;
+  function playBootSound(){
+    const AudioContext=window.AudioContext||window.webkitAudioContext;
+    if(!AudioContext)throw new Error("Web Audio unavailable");
+    const ctx=new AudioContext();
+    const master=ctx.createGain();
+    master.gain.setValueAtTime(0.0001,ctx.currentTime);
+    master.gain.exponentialRampToValueAtTime(0.22,ctx.currentTime+0.12);
+    master.gain.setValueAtTime(0.22,ctx.currentTime+4.9);
+    master.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+5.9);
+    master.connect(ctx.destination);
+    const drone=ctx.createOscillator(),droneGain=ctx.createGain(),filter=ctx.createBiquadFilter();
+    drone.type="sine";drone.frequency.setValueAtTime(48,ctx.currentTime);drone.frequency.linearRampToValueAtTime(76,ctx.currentTime+4.8);
+    filter.type="lowpass";filter.frequency.value=180;droneGain.gain.value=0.16;
+    drone.connect(filter);filter.connect(droneGain);droneGain.connect(master);drone.start();drone.stop(ctx.currentTime+6);
+    [[0.45,740],[1.55,520],[2.35,880],[4.05,660],[5.02,990]].forEach(([delay,freq])=>{
+      const osc=ctx.createOscillator(),gain=ctx.createGain();
+      osc.type="sine";osc.frequency.setValueAtTime(freq,ctx.currentTime+delay);
+      gain.gain.setValueAtTime(0.0001,ctx.currentTime+delay);
+      gain.gain.exponentialRampToValueAtTime(0.12,ctx.currentTime+delay+0.012);
+      gain.gain.exponentialRampToValueAtTime(0.0001,ctx.currentTime+delay+0.18);
+      osc.connect(gain);gain.connect(master);osc.start(ctx.currentTime+delay);osc.stop(ctx.currentTime+delay+0.2);
+    });
+    window.setTimeout(()=>ctx.close().catch(()=>{}),6500);
   }
-  function draw(now){
-    const elapsed=now-startAt;
-    if(elapsed>=6000){finish();return;}
-    if(elapsed-lastCut>=(scene%5===0?68:scene%3===0?92:118)){
-      scene++;lastCut=elapsed;
-      flash=(scene%11===0)?1:(scene%7===0?.45:0);
-    }
-    ctx.fillStyle="#000";ctx.fillRect(0,0,width,height);
-    if(elapsed>230 && scene%13!==0){
-      const cx=width*(.36+((scene*17)%29)/100);
-      const cy=height*(.34+((scene*11)%31)/100);
-      const unit=Math.min(width,height)*(.12+((scene*7)%12)/100);
-      const rot=(scene%8)*Math.PI/16;
-      ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);
-      ctx.strokeStyle="#fff";ctx.fillStyle="#fff";ctx.lineWidth=1+(scene%3)*.35;
-      ctx.globalAlpha=.72+(scene%4)*.07;
-      switch(scene%10){
-        case 0:
-          ctx.fillRect(-unit*1.35,-unit*.32,unit*2.7,unit*.12);
-          ctx.fillRect(-unit,-unit*.06,unit*2,unit*.13);
-          ctx.fillRect(-unit*.72,unit*.22,unit*1.44,unit*.12);
-          polygon(0,0,unit*1.18,4,Math.PI/4);break;
-        case 1:
-          polygon(0,0,unit*1.2,3,-Math.PI/2);polygon(0,0,unit*.62,3,Math.PI/2);break;
-        case 2:
-          polygon(0,0,unit*1.12,6,Math.PI/6);
-          ctx.beginPath();ctx.moveTo(-unit*1.4,0);ctx.lineTo(unit*1.4,0);ctx.moveTo(0,-unit*1.4);ctx.lineTo(0,unit*1.4);ctx.stroke();break;
-        case 3:
-          ctx.beginPath();ctx.arc(0,0,unit,0,Math.PI*2);ctx.stroke();
-          polygon(0,0,unit*.72,4,Math.PI/4);break;
-        case 4:
-          ctx.strokeRect(-unit*1.25,-unit*.7,unit*2.5,unit*1.4);
-          ctx.beginPath();ctx.moveTo(-unit*1.25,0);ctx.lineTo(unit*1.25,0);ctx.moveTo(0,-unit*.7);ctx.lineTo(0,unit*.7);ctx.stroke();break;
-        case 5:
-          polygon(0,0,unit*1.2,8,Math.PI/8);
-          polygon(0,0,unit*.55,4,Math.PI/4);break;
-        case 6:
-          ctx.beginPath();ctx.moveTo(-unit*1.35,-unit*.8);ctx.lineTo(unit*1.35,unit*.8);ctx.moveTo(unit*1.35,-unit*.8);ctx.lineTo(-unit*1.35,unit*.8);ctx.stroke();
-          polygon(0,0,unit*1.05,4,Math.PI/4);break;
-        case 7:
-          for(let i=-2;i<=2;i++){ctx.fillRect(-unit*1.2,i*unit*.25,unit*(2.4-Math.abs(i)*.3),unit*.055);}break;
-        case 8:
-          polygon(0,0,unit*1.15,5,-Math.PI/2);
-          ctx.beginPath();ctx.arc(0,0,unit*.48,0,Math.PI*2);ctx.stroke();break;
-        default:
-          ctx.beginPath();ctx.moveTo(-unit,0);ctx.lineTo(-unit*.35,-unit);ctx.lineTo(unit*.8,-unit*.45);ctx.lineTo(unit,unit*.75);ctx.lineTo(-unit*.65,unit*.85);ctx.closePath();ctx.stroke();
-      }
-      ctx.restore();
-      if(scene%6===2){
-        ctx.fillStyle="#fff";ctx.font="500 10px ui-monospace,monospace";
-        ctx.textAlign="center";ctx.fillText(labels[Math.floor(scene/6)%labels.length],width/2,height*.78);
-      }
-      if(scene%4===1){
-        ctx.strokeStyle="#fff";ctx.globalAlpha=.35;ctx.lineWidth=1;
-        const y=height*(.2+((scene*13)%60)/100);
-        ctx.beginPath();ctx.moveTo(width*.16,y);ctx.lineTo(width*.84,y);ctx.stroke();
-      }
-    }
-    if(flash){ctx.fillStyle="#fff";ctx.globalAlpha=flash*.18;ctx.fillRect(0,0,width,height);ctx.globalAlpha=1;flash=0;}
-    if(elapsed>5700){ctx.fillStyle="#000";ctx.globalAlpha=Math.min(1,(elapsed-5700)/300);ctx.fillRect(0,0,width,height);ctx.globalAlpha=1;}
-    raf=requestAnimationFrame(draw);
-  }
-  function finish(){
-    if(finished)return;finished=true;
-    if(raf)cancelAnimationFrame(raf);
-    intro.classList.add("is-fading");
-    window.setTimeout(()=>intro.remove(),240);
-  }
-  function begin(){
-    if(started||finished)return;started=true;
-    entry?.setAttribute("aria-hidden","true");
+  enter.addEventListener("click",()=>{
+    if(started)return;started=true;
+    try{playBootSound()}catch{if(hint)hint.textContent="ЗВУК НЕДОСТУПЕН · ПРОДОЛЖАЕМ БЕЗ НЕГО"}
+    entry.setAttribute("aria-hidden","true");
     sequence.setAttribute("aria-hidden","false");
     intro.classList.add("is-started");
-    resize();
-    if(reduced){
-      ctx.fillStyle="#000";ctx.fillRect(0,0,width,height);
-      ctx.strokeStyle="#fff";ctx.lineWidth=1.5;polygon(width/2,height/2,Math.min(width,height)*.16,6);
-      window.setTimeout(finish,500);return;
-    }
-    startAt=performance.now();lastCut=0;raf=requestAnimationFrame(draw);
-  }
-  enter.addEventListener("click",begin);
-  window.addEventListener("resize",()=>{if(started&&!finished)resize();},{passive:true});
+    const stages=[
+      ["SYSTEM CHECK","BOOT_SEQUENCE"],
+      ["SYSTEM LOADING","CORE_INITIALIZATION"],
+      ["NEXUS READY","SESSION_ACTIVE"]
+    ];
+    stages.forEach(([label,code],index)=>window.setTimeout(()=>{
+      if(status)status.textContent=label;
+      if(terminal)terminal.textContent=code;
+    },[250,2050,4450][index]));
+    window.setTimeout(()=>intro.classList.add("is-leaving"),5450);
+    window.setTimeout(()=>intro.remove(),6100);
+  });
 })();
 </script>>
 
