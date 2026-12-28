@@ -21,6 +21,8 @@
     <div class="nexus-entry-hint" id="nexusEntryHint">КОСНИТЕСЬ, ЧТОБЫ НАЧАТЬ</div>
   </div>
   <div class="nexus-intro-sequence" id="nexusIntroSequence" aria-hidden="true">
+    <canvas class="nexus-boot-canvas" id="nexusBootCanvas" aria-hidden="true"></canvas>
+    
     <svg class="nexus-reference-graphic" viewBox="0 0 240 180" role="img" aria-label="Rapidly changing system symbols">
       <g class="nexus-ref-frame" data-frame="bars-diamond">
         <path d="M120 28 L192 90 L120 152 L48 90 Z" fill="none" stroke="#fff" stroke-width="1.2"/>
@@ -267,41 +269,115 @@
   const entry=document.getElementById("nexusEntry");
   const sequence=document.getElementById("nexusIntroSequence");
   const skip=document.getElementById("nexusBootSkip");
-  if(!intro||!enter||!sequence)return;
-  const frames=[...sequence.querySelectorAll("[data-frame]")];
-  if(!frames.length)return;
+  const canvas=document.getElementById("nexusBootCanvas");
+  if(!intro||!enter||!sequence||!canvas)return;
+  const ctx=canvas.getContext("2d",{alpha:false});
+  if(!ctx)return;
   const reduced=window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-  let started=false,finished=false,timer=null,step=0;
-  const timeline=[
-    {at:0,frame:-1,hold:1000},
-    {at:1000,frame:0,hold:115}, {at:1115,frame:2,hold:75}, {at:1190,frame:3,hold:90}, {at:1280,frame:0,hold:85}, {at:1365,frame:1,hold:115},
-    {at:1480,frame:0,hold:70}, {at:1550,frame:2,hold:90}, {at:1640,frame:3,hold:75}, {at:1715,frame:1,hold:105}, {at:1820,frame:0,hold:90},
-    {at:1910,frame:2,hold:75}, {at:1985,frame:3,hold:90}, {at:2075,frame:1,hold:110}, {at:2185,frame:-1,hold:150},
-    {at:2335,frame:1,hold:95}, {at:2430,frame:0,hold:75}, {at:2505,frame:1,hold:95}, {at:2600,frame:-1,hold:400},
-    {at:3000,frame:-1,hold:4500},
-    {at:7500,frame:2,hold:100}, {at:7600,frame:3,hold:85}, {at:7685,frame:4,hold:120}, {at:7805,frame:2,hold:75},
-    {at:7880,frame:5,hold:100}, {at:7980,frame:3,hold:75}, {at:8055,frame:6,hold:110}, {at:8165,frame:4,hold:80},
-    {at:8245,frame:7,hold:110}, {at:8355,frame:5,hold:75}, {at:8430,frame:8,hold:130}, {at:8560,frame:6,hold:80},
-    {at:8640,frame:7,hold:95}, {at:8735,frame:8,hold:115}, {at:8850,frame:4,hold:80}, {at:8930,frame:5,hold:90},
-    {at:9020,frame:6,hold:75}, {at:9095,frame:7,hold:90}, {at:9185,frame:8,hold:115}, {at:9300,frame:9,hold:150},
-    {at:9450,frame:8,hold:90}, {at:9540,frame:6,hold:75}, {at:9615,frame:9,hold:130}, {at:9745,frame:-1,hold:700},
-    {at:10445,frame:9,hold:140}, {at:10585,frame:8,hold:100}, {at:10685,frame:7,hold:85}, {at:10770,frame:9,hold:160},
-    {at:10930,frame:-1,hold:850}
-  ];
-  function show(index){frames.forEach((el,i)=>el.classList.toggle("is-visible",i===index));}
-  function finish(){if(finished)return;finished=true;if(timer)clearTimeout(timer);show(-1);intro.classList.add("is-fading");window.setTimeout(()=>intro.remove(),240);}
-  function play(){
-    if(step>=timeline.length){finish();return;}
-    const item=timeline[step++];show(item.frame);
-    // Short, irregular blackouts create the sharp flicker of the reference.
-    if(item.frame>=0&&step%4===0){sequence.classList.add("is-flicker-black");window.setTimeout(()=>sequence.classList.remove("is-flicker-black"),24);}
-    timer=window.setTimeout(play,item.hold);
+  let started=false,finished=false,raf=0,startAt=0,lastCut=0,scene=0,flash=0;
+  let width=0,height=0,dpr=1;
+  const labels=["SYSTEM LOADING","SIGNAL FOUND","ACCESS NODE","INITIALIZING","NEXUS CORE"];
+  const polygon=(x,y,r,sides,rotation=0)=>{
+    ctx.beginPath();
+    for(let i=0;i<sides;i++){
+      const a=rotation+i*Math.PI*2/sides;
+      const px=x+Math.cos(a)*r,py=y+Math.sin(a)*r;
+      if(i===0)ctx.moveTo(px,py);else ctx.lineTo(px,py);
+    }
+    ctx.closePath();ctx.stroke();
+  };
+  function resize(){
+    dpr=Math.min(window.devicePixelRatio||1,2);
+    width=Math.max(1,canvas.clientWidth);height=Math.max(1,canvas.clientHeight);
+    canvas.width=Math.round(width*dpr);canvas.height=Math.round(height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0);
   }
-  function begin(){if(started||finished)return;started=true;entry?.setAttribute("aria-hidden","true");sequence.setAttribute("aria-hidden","false");intro.classList.add("is-started");if(reduced){show(9);window.setTimeout(finish,450);return;}play();}
+  function draw(now){
+    const elapsed=now-startAt;
+    if(elapsed>=6000){finish();return;}
+    if(elapsed-lastCut>=(scene%5===0?68:scene%3===0?92:118)){
+      scene++;lastCut=elapsed;
+      flash=(scene%11===0)?1:(scene%7===0?.45:0);
+    }
+    ctx.fillStyle="#000";ctx.fillRect(0,0,width,height);
+    if(elapsed>230 && scene%13!==0){
+      const cx=width*(.36+((scene*17)%29)/100);
+      const cy=height*(.34+((scene*11)%31)/100);
+      const unit=Math.min(width,height)*(.12+((scene*7)%12)/100);
+      const rot=(scene%8)*Math.PI/16;
+      ctx.save();ctx.translate(cx,cy);ctx.rotate(rot);
+      ctx.strokeStyle="#fff";ctx.fillStyle="#fff";ctx.lineWidth=1+(scene%3)*.35;
+      ctx.globalAlpha=.72+(scene%4)*.07;
+      switch(scene%10){
+        case 0:
+          ctx.fillRect(-unit*1.35,-unit*.32,unit*2.7,unit*.12);
+          ctx.fillRect(-unit,-unit*.06,unit*2,unit*.13);
+          ctx.fillRect(-unit*.72,unit*.22,unit*1.44,unit*.12);
+          polygon(0,0,unit*1.18,4,Math.PI/4);break;
+        case 1:
+          polygon(0,0,unit*1.2,3,-Math.PI/2);polygon(0,0,unit*.62,3,Math.PI/2);break;
+        case 2:
+          polygon(0,0,unit*1.12,6,Math.PI/6);
+          ctx.beginPath();ctx.moveTo(-unit*1.4,0);ctx.lineTo(unit*1.4,0);ctx.moveTo(0,-unit*1.4);ctx.lineTo(0,unit*1.4);ctx.stroke();break;
+        case 3:
+          ctx.beginPath();ctx.arc(0,0,unit,0,Math.PI*2);ctx.stroke();
+          polygon(0,0,unit*.72,4,Math.PI/4);break;
+        case 4:
+          ctx.strokeRect(-unit*1.25,-unit*.7,unit*2.5,unit*1.4);
+          ctx.beginPath();ctx.moveTo(-unit*1.25,0);ctx.lineTo(unit*1.25,0);ctx.moveTo(0,-unit*.7);ctx.lineTo(0,unit*.7);ctx.stroke();break;
+        case 5:
+          polygon(0,0,unit*1.2,8,Math.PI/8);
+          polygon(0,0,unit*.55,4,Math.PI/4);break;
+        case 6:
+          ctx.beginPath();ctx.moveTo(-unit*1.35,-unit*.8);ctx.lineTo(unit*1.35,unit*.8);ctx.moveTo(unit*1.35,-unit*.8);ctx.lineTo(-unit*1.35,unit*.8);ctx.stroke();
+          polygon(0,0,unit*1.05,4,Math.PI/4);break;
+        case 7:
+          for(let i=-2;i<=2;i++){ctx.fillRect(-unit*1.2,i*unit*.25,unit*(2.4-Math.abs(i)*.3),unit*.055);}break;
+        case 8:
+          polygon(0,0,unit*1.15,5,-Math.PI/2);
+          ctx.beginPath();ctx.arc(0,0,unit*.48,0,Math.PI*2);ctx.stroke();break;
+        default:
+          ctx.beginPath();ctx.moveTo(-unit,0);ctx.lineTo(-unit*.35,-unit);ctx.lineTo(unit*.8,-unit*.45);ctx.lineTo(unit,unit*.75);ctx.lineTo(-unit*.65,unit*.85);ctx.closePath();ctx.stroke();
+      }
+      ctx.restore();
+      if(scene%6===2){
+        ctx.fillStyle="#fff";ctx.font="500 10px ui-monospace,monospace";
+        ctx.textAlign="center";ctx.fillText(labels[Math.floor(scene/6)%labels.length],width/2,height*.78);
+      }
+      if(scene%4===1){
+        ctx.strokeStyle="#fff";ctx.globalAlpha=.35;ctx.lineWidth=1;
+        const y=height*(.2+((scene*13)%60)/100);
+        ctx.beginPath();ctx.moveTo(width*.16,y);ctx.lineTo(width*.84,y);ctx.stroke();
+      }
+    }
+    if(flash){ctx.fillStyle="#fff";ctx.globalAlpha=flash*.18;ctx.fillRect(0,0,width,height);ctx.globalAlpha=1;flash=0;}
+    if(elapsed>5700){ctx.fillStyle="#000";ctx.globalAlpha=Math.min(1,(elapsed-5700)/300);ctx.fillRect(0,0,width,height);ctx.globalAlpha=1;}
+    raf=requestAnimationFrame(draw);
+  }
+  function finish(){
+    if(finished)return;finished=true;
+    if(raf)cancelAnimationFrame(raf);
+    intro.classList.add("is-fading");
+    window.setTimeout(()=>intro.remove(),240);
+  }
+  function begin(){
+    if(started||finished)return;started=true;
+    entry?.setAttribute("aria-hidden","true");
+    sequence.setAttribute("aria-hidden","false");
+    intro.classList.add("is-started");
+    resize();
+    if(reduced){
+      ctx.fillStyle="#000";ctx.fillRect(0,0,width,height);
+      ctx.strokeStyle="#fff";ctx.lineWidth=1.5;polygon(width/2,height/2,Math.min(width,height)*.16,6);
+      window.setTimeout(finish,500);return;
+    }
+    startAt=performance.now();lastCut=0;raf=requestAnimationFrame(draw);
+  }
   enter.addEventListener("click",begin);
   skip?.addEventListener("click",finish);
+  window.addEventListener("resize",()=>{if(started&&!finished)resize();},{passive:true});
 })();
-</script>
+</script>>
 
 <script src="/app.js?v=codex-workspace-20261225"></script>\n<script src="/games.js?v=4"></script>
 </body></html>
