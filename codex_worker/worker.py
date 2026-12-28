@@ -700,6 +700,36 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         account.pw_uid, account.pw_gid, root,
     )
 
+    # Validate the actual Linux sandbox before asking the model to edit files.
+    # A plain tempfile probe only tests Unix ownership; Codex file edits run
+    # inside bubblewrap and can fail independently when namespaces are blocked.
+    sandbox_probe = (
+        "probe=.nexus-bwrap-preflight-" + secrets.token_hex(8) +
+        "; printf nexus-codex-sandbox-probe > \"$probe\" && rm -f \"$probe\""
+    )
+    sandbox_code, sandbox_out, sandbox_error = await run_command(
+        [
+            "bwrap", "--unshare-net", "--ro-bind", "/", "/",
+            "--bind", str(root), str(root),
+            "--chdir", str(root),
+            "--", "/bin/sh", "-c", sandbox_probe,
+        ],
+        root,
+        timeout=20,
+    )
+    if sandbox_code:
+        detail = (sandbox_error or sandbox_out or "bubblewrap exited without diagnostic output")[-1200:]
+        log.error(
+            "Codex bubblewrap preflight failed: uid=%s workspace=%s exit=%s error=%s",
+            account.pw_uid, root, sandbox_code, detail,
+        )
+        raise HTTPException(
+            status_code=503,
+            detail="Песочница Codex недоступна в текущем контейнере Render. "
+                   "Проверка Bubblewrap завершилась ошибкой: " + detail,
+        )
+    log.info("Codex bubblewrap workspace-write preflight passed: workspace=%s", root)
+
     env, proxy_token = prepare_codex_config(tenant_home, user_id, account)
     command = [
         "setpriv",
@@ -868,6 +898,8 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                     "type": "workspaceWrite",
                     "writableRoots": [str(root)],
                     "networkAccess": False,
+                    "excludeTmpdirEnvVar": False,
+                    "excludeSlashTmp": False,
                 },
                 "effort": "low",
                 "summary": "concise",
