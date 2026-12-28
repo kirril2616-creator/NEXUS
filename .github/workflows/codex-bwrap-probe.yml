@@ -1,0 +1,42 @@
+name: Codex Bubblewrap Probe
+
+on:
+  push:
+    branches:
+      - codex-agent-integration
+    paths:
+      - .github/workflows/codex-bwrap-probe.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bubblewrap:
+    name: Test Linux sandbox prerequisites
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Install Bubblewrap
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y bubblewrap
+      - name: Report runner and Bubblewrap versions
+        run: |
+          uname -a
+          bwrap --version
+          id
+      - name: Test isolated writable workspace
+        run: |
+          mkdir -p "$RUNNER_TEMP/codex-sandbox-probe"
+          bwrap \
+            --unshare-user \
+            --unshare-pid \
+            --unshare-net \
+            --ro-bind / / \
+            --dev /dev \
+            --proc /proc \
+            --tmpfs /tmp \
+            --bind "$RUNNER_TEMP/codex-sandbox-probe" "$RUNNER_TEMP/codex-sandbox-probe" \
+            --chdir "$RUNNER_TEMP/codex-sandbox-probe" \
+            -- /bin/sh -eu -c 'touch probe.txt && test -f probe.txt && echo "BWRAP_SANDBOX_OK"'
