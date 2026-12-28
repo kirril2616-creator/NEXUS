@@ -13,9 +13,9 @@ permissions:
 
 jobs:
   bubblewrap:
-    name: Test Linux sandbox prerequisites
+    name: Test Codex Linux sandbox
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 8
     steps:
       - name: Install Bubblewrap
         run: |
@@ -26,7 +26,7 @@ jobs:
           uname -a
           bwrap --version
           id
-      - name: Test isolated writable workspace
+      - name: Test isolated writable workspace with Bubblewrap
         run: |
           mkdir -p "$RUNNER_TEMP/codex-sandbox-probe"
           bwrap \
@@ -40,3 +40,11 @@ jobs:
             --bind "$RUNNER_TEMP/codex-sandbox-probe" "$RUNNER_TEMP/codex-sandbox-probe" \
             --chdir "$RUNNER_TEMP/codex-sandbox-probe" \
             -- /bin/sh -eu -c 'touch probe.txt && test -f probe.txt && echo "BWRAP_SANDBOX_OK"'
+      - name: Install the pinned Codex CLI
+        run: npm install --global @openai/codex@0.180.0
+      - name: Test the actual Codex Linux sandbox
+        run: |
+          codex --version
+          mkdir -p "$RUNNER_TEMP/codex-cli-probe"
+          cd "$RUNNER_TEMP/codex-cli-probe"
+          codex sandbox linux -- /bin/sh -eu -c 'touch codex-probe.txt && test -f codex-probe.txt && echo "CODEX_SANDBOX_OK"'
