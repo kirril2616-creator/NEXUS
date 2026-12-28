@@ -672,6 +672,34 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
         raise HTTPException(status_code=503, detail="Codex CLI is not installed on the worker")
 
     account, tenant_home = await ensure_codex_identity(user_id, root)
+
+    # Verify the tenant can write to the workspace before starting Codex.
+    # This separates ordinary Unix ownership errors from sandbox/App Server errors.
+    probe_code, _, probe_error = await run_command(
+        [
+            "python3", "-c",
+            "import tempfile; f=tempfile.NamedTemporaryFile(dir='.', delete=True); "
+            "f.write(b'nexus-codex-write-probe'); f.flush(); f.close()",
+        ],
+        root,
+        timeout=15,
+    )
+    if probe_code:
+        detail = probe_error[-800:] or "write probe exited without stderr"
+        log.error(
+            "Codex workspace write preflight failed: uid=%s gid=%s workspace=%s error=%s",
+            account.pw_uid, account.pw_gid, root, detail,
+        )
+        raise HTTPException(
+            status_code=500,
+            detail="Изолированный пользователь Codex не может записывать в рабочую папку. "
+                   "Проверка прав доступа завершилась ошибкой: " + detail,
+        )
+    log.info(
+        "Codex workspace write preflight passed: uid=%s gid=%s workspace=%s",
+        account.pw_uid, account.pw_gid, root,
+    )
+
     env, proxy_token = prepare_codex_config(tenant_home, user_id, account)
     command = [
         "setpriv",
@@ -877,6 +905,16 @@ async def run_codex(root: Path, prompt: str, user_id: int) -> str:
                     and isinstance(item.get("text"), str)
                 ):
                     answer = item["text"]
+                elif params.get("threadId") == thread_id and params.get("turnId") == turn_id:
+                    # Keep diagnostics useful without logging source code, prompts, or command output.
+                    item_type = str(item.get("type") or "unknown")[:80]
+                    exit_code = item.get("exitCode")
+                    item_status = str(item.get("status") or "")[:80]
+                    if exit_code not in (None, 0) or item_status.lower() in {"failed", "error"}:
+                        log.warning(
+                            "Codex tool item failed: type=%s exit_code=%s status=%s",
+                            item_type, exit_code, item_status,
+                        )
             elif method == "turn/completed":
                 turn = params.get("turn") or {}
                 if params.get("threadId") != thread_id or turn.get("id") != turn_id:
