@@ -47,4 +47,4 @@ jobs:
           codex --version
           mkdir -p "$RUNNER_TEMP/codex-cli-probe"
           cd "$RUNNER_TEMP/codex-cli-probe"
-          codex sandbox linux -- /bin/sh -eu -c 'touch codex-probe.txt && test -f codex-probe.txt && echo "CODEX_SANDBOX_OK"'
+          codex sandbox -- /bin/sh -eu -c 'touch codex-probe.txt && test -f codex-probe.txt && echo "CODEX_SANDBOX_OK"'
